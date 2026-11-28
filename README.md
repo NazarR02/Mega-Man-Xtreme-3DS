@@ -50,3 +50,15 @@ El código de [mGBA 0.10.5](mgba-0.10.5/LICENSE) conserva la licencia MPL 2.0.
 La [documentación técnica](docs.md) describe los cambios en mGBA. La
 [guía de compilación y publicación](PUBLICACION.md) incluye las dependencias
 y el empaquetado.
+
+
+## Aviso sobre los gráficos
+
+Los sprites recreados para la interfaz se dibujaron a mano tomando como
+referencia elementos de Mega Man Xtreme, sin extraer esos sprites de la
+ROM. El [inventario de recursos](docs.md#recursos-para-revisar-antes-de-publicar)
+documenta por separado los gráficos procedentes de otros materiales.
+
+Mega Man Xtreme 3DS es un proyecto de fans independiente. Mega Man,
+sus personajes y los diseños originales pertenecen a sus respectivos
+titulares. El proyecto carece de afiliación con Capcom o Nintendo.
