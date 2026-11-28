@@ -1,0 +1,10 @@
+{
+  "name": "mega-man-xtreme-randomizer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "test:configurations": "node tests/configuration-audit.js"
+  },
+  "version": "1.2.2"
+}
