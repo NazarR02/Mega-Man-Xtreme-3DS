@@ -1,32 +1,27 @@
 # Mega Man Xtreme DS · documentación técnica
 
-## Base y archivos modificados
+## Núcleo mGBA
 
-La base es mGBA 0.10.5. Este inventario se obtuvo comparando cada archivo
-con el tarball original, ignorando diferencias de fin de línea.
+Esta edición utiliza mGBA 0.10.5. La [edición para Old 3DS y Old 2DS](gambatte/README.md) utiliza Gambatte.
 
-| Archivo relativo a `mgba-0.10.5/` | Cambio |
+| Archivo relativo a `mgba-0.10.5/` | Función |
 | --- | --- |
 | `src/core/core.c` | `mCorePreloadVFCB` limita cada lectura al espacio restante y termina al alcanzar el tamaño acordado. Esto protege el búfer fijo de ROM, incluso si el archivo contiene bytes adicionales. |
-| `src/feature/gui/gui-runner.h` | Agrega el callback opcional `isPaused` y el indicador `disableSaveStates` a `mGUIRunner`. |
+| `src/feature/gui/gui-runner.h` | Declara el callback opcional `isPaused` y el indicador `disableSaveStates` de `mGUIRunner`. |
 | `src/feature/gui/gui-config.c` | Oculta la configuración de guardado y carga automáticos de estados cuando el frontend los deshabilita. |
 | `src/feature/gui/gui-runner.c` | Consulta `isPaused` en el bucle. Si está activo, vuelve a dibujar las pantallas sin avanzar el núcleo. Respeta `disableSaveStates` para omitir la carga al iniciar, el autoguardado de estados y las opciones manuales. |
 | `src/platform/3ds/CMakeLists.txt` | Convierte las texturas del menú con Tex3DS y Raw2C. Ejecuta el empaquetador de recursos de Randomizer e incorpora QuickJS al ELF de 3DS. |
-| `src/platform/3ds/ctru-heap.c` | Reduce la reserva fija de ROM de 32 MiB a 2 MiB. La ROM original ocupa 1 MiB y el Randomizer genera una de 2 MiB. El cambio libera memoria para la generación. |
-| `src/platform/3ds/main.c` | Añade el selector, el menú táctil, la integración de memoria con Mega Man Xtreme, la pausa propia y la interfaz del Randomizer. |
+| `src/platform/3ds/ctru-heap.c` | Reserva 2 MiB para cargar una ROM de 1 MiB en Vanilla o una de 2 MiB del Randomizer. |
+| `src/platform/3ds/main.c` | Gestiona el selector, el menú táctil, el acceso a la memoria del juego, la pausa de la emulación y la interfaz del Randomizer. |
 
-Se añadieron cinco archivos bajo `src/platform/3ds/`. `embed-randomizer.mjs`
-convierte módulos JavaScript y parches BPS en tablas estáticas.
-`xtreme-randomizer.h` define las opciones, las paletas y la salida que
-comparten la interfaz y el generador. `xtreme-randomizer.c` carga los
-módulos, ejecuta la generación y escribe la ROM y su semilla.
-`xtreme-selector-audio.c/.h` ejecutan el motor de audio original en un
-núcleo de extracción y preparan el PCM que reproduce el selector.
+Los archivos de `src/platform/3ds/` incluyen estos componentes.
 
-Fuera de mGBA se incluyen QuickJS 2025-09-13 y los scripts de PC.
-En QuickJS, `quickjs.c` usa las definiciones de asignación de memoria y la
-ruta de zona horaria compatibles con 3DS. Las operaciones atómicas que
-dependen de hilos del sistema se desactivan para este destino.
+- `embed-randomizer.mjs` convierte los módulos JavaScript y los parches BPS en tablas estáticas.
+- `xtreme-randomizer.c/.h` definen las opciones y paletas, ejecutan el generador y guardan la ROM y su semilla.
+- `xtreme-seeds.c/.h` gestionan la lista de semillas, la marca de última jugada y el borrado de sus archivos.
+- `xtreme-selector-audio.c/.h` ejecutan el motor de audio del juego en un núcleo de extracción y preparan el PCM del selector.
+
+QuickJS 2025-09-13 ejecuta el generador. En 3DS, `quickjs.c` usa la asignación de memoria y la ruta de zona horaria compatibles con la consola. Las operaciones atómicas que dependen de hilos del sistema están desactivadas para este destino.
 
 ## Pantallas y entrada
 
@@ -35,14 +30,11 @@ dependen de hilos del sistema se desactivan para este destino.
 - `_drawFrame` presenta el juego arriba y llama al panel de inventario
   para la pantalla inferior. La barra táctil ocupa las filas 196–239.
   El panel usa texturas de `menu-assets/` compiladas en el ejecutable.
-- `_running` procesa los toques y **Select**. El mapa que se envía al
-  núcleo excluye Select. Mientras la emulación está pausada, el panel
-  permanece activo.
+- Pulsa **Select** para pausar o reanudar la emulación. `_running` procesa ese botón en la aplicación y mantiene activo el panel táctil durante la pausa.
 - Los contadores de munición leen los dígitos de la ROM y los convierten a
   una textura reutilizable. La pantalla de Zero usa una barra de 28
   segmentos y los Sub-Tanks muestran su carga con un relleno amarillo.
-- La pantalla de generación utiliza una animación de X que corre sobre
-  la barra. La animación expresa actividad y no un porcentaje medido.
+- La animación de X sobre la barra indica que la generación sigue en curso.
 
 ## Integración con el juego
 
@@ -64,82 +56,49 @@ BM6E. Estas direcciones corresponden a la revisión compatible.
 
 ## Generación Randomizer
 
-1. La interfaz recoge siete opciones, un modo de equipo inicial y nueve
-   paletas RGB555. **Custom → Mod** guarda las 16 selecciones como una
-   máscara y el generador las convierte en los IDs de las tablas del
-   proyecto original.
-2. El hilo principal abre `vanilla.gbc` y valida su tamaño. El hilo de
-   trabajo recibe el búfer y ejecuta QuickJS. La preparación aplica el
-   parche BPS correspondiente y valida la ROM de entrada mediante CRC.
-3. El generador original produce una semilla MXT2, valida la progresión y
-   escribe recompensas, opciones y paletas en una ROM de salida.
-4. Al terminar, el hilo principal guarda `mxt-<id>.gbc` y
-   `mxt-<id>.txt`. El aviso **ROM generada** aparece después de guardar
-   ambos archivos. **Jugar** abre la generación más reciente. La ROM
-   importada `randomizer.gbc` sirve como alternativa.
+1. Configura las siete opciones, el equipo inicial y las nueve paletas RGB555. **Custom → Mod** permite elegir 16 elementos, que el generador guarda en una máscara y convierte a los IDs del juego.
+2. Toca **Generar**. La aplicación abre `vanilla.gbc`, comprueba su tamaño y CRC, y aplica el parche BPS correspondiente. QuickJS ejecuta la generación en segundo plano mientras ves la pantalla de carga.
+3. El generador crea una semilla MXT2, valida la progresión y guarda las recompensas, opciones y paletas en `mxt-<id>.gbc`. El aviso **ROM generada** aparece cuando también queda guardado el código en `mxt-<id>.txt`.
+4. Toca **Jugar** y selecciona una semilla. La lista marca la última jugada e incluye `randomizer.gbc` si copiaste esa ROM a la carpeta de la aplicación.
 
-La pantalla de carga se dibuja antes de leer la ROM y sigue visible
-mientras el hilo de generación trabaja. Los módulos de la edición 3DS
-delegan CRC32 y la suma global de la ROM a código C.
+El hilo principal gestiona el acceso a la SD. QuickJS usa el búfer de entrada durante la generación y la aplicación lo libera cuando el hilo termina. Los módulos de 3DS calculan el CRC32 y la suma global de la ROM mediante código C.
 
-El acceso a la SD permanece en el hilo principal. Durante la generación
-el hilo de trabajo conserva un préstamo del búfer de entrada hasta cerrar
-QuickJS. El emulador libera esos datos después de unir el hilo.
-Cada ROM tiene su propio archivo de guardado normal según su nombre.
+Cada ROM usa un archivo `.sav` con el mismo nombre. Si confirmas **Borrar** en la lista, la aplicación elimina la ROM, el código de semilla y su partida. El historial de checkpoints desaparece cuando borras la última copia de esa ROM.
 
 ## Checkpoints visitados
 
-El botón de puntos de la barra inferior aparece durante una fase. La barra muestra los puntos de reaparición de esa fase. El amarillo marca el actual, el blanco los visitados disponibles y el gris los que siguen bloqueados.
+Durante una fase, toca el botón de checkpoints en la barra inferior. El punto amarillo es el actual, los blancos son los visitados disponibles y los grises siguen bloqueados.
 
 El menú lee la fase de `$D35F` y el checkpoint de `$D366`. El número de puntos procede de las tablas de reaparición en `1F:7498`. Al tocar un punto blanco, escribe el destino en `$D366`, suma una vida a `$D365` y marca la muerte con `$D3AC = $02`. El juego aplica su transición, descuenta esa vida y reaparece en el punto elegido.
 
 Al llegar por primera vez a un punto, el emulador añade un byte al archivo `/3ds/xtreme-emulator/checkpoints-XXXXXXXX.bin`. El nombre usa el CRC32 de la ROM, así que Vanilla y las ROM de distintas semillas recuperan sus propios puntos. Una partida nueva con la misma ROM comparte el historial. El archivo contiene solo los puntos visitados.
 
-## Diagnóstico y parche de recarga para Vanilla
+## Capturas, partidas y parche de recarga
 
-- **Y** toma una captura PPM del juego. Mega Man Xtreme DS tiene desactivados los estados rápidos. Los archivos de estado previos quedan ignorados y el guardado normal del juego conserva su archivo `.sav`.
-- `build-refill-patch.mjs` extrae la rutina de recarga del parche
-  Randomizer y genera `Recarga-al-morir.bps`, un archivo obligatorio de la distribución para Vanilla. Adapta el hook
-  para llenar las ocho armas y los Sub-Tanks adquiridos, conservando la
-  energía de Zero y el descuento de vida. Se verificó ejecutando el hook
-  en PyBoy.
-- El CIA de prueba tiene Title ID `000400000E58D100`. El banner usa el
-  logo entregado por el autor. Se verificó su estructura como paquete CIA.
-  La instalación en la Old 2DS física sigue pendiente.
+- En mGBA, pulsa **Y** para guardar una captura PPM. Usa el guardado normal del juego para conservar tu partida en un archivo `.sav`. Los estados rápidos están desactivados.
+- Descarga `Recarga-al-morir.bps` desde la [release estable](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest) y aplícalo a una copia de la ROM compatible. Al perder una vida en Vanilla, el parche recarga las ocho armas y los Sub-Tanks adquiridos. La energía de Zero y el descuento de vida siguen las reglas del juego.
+- Los CIA tienen identificadores separados. mGBA usa `000400000E58D100` y Gambatte usa `000400000E58D200`. Puedes instalar ambas ediciones en el menú HOME.
 
-## Recursos para revisar antes de publicar
+<a id="recursos-para-revisar-antes-de-publicar"></a>
 
-| Recurso compilado o empaquetado | Procedencia y revisión |
+## Recursos de la aplicación
+
+| Recurso | Uso |
 | --- | --- |
-| `Fondo.png`, `encabezado-selector.png`, marcos, hojas de menú, iconos y configuraciones | Archivos editados en el proyecto. Confirmar el permiso sobre los elementos derivados de los gráficos originales del juego. |
-| `x-corriendo.png` | Dos siluetas de capturas de movimiento del proyecto Randomizer. Confirmar permiso o sustituir el recurso para una release pública. |
-| `logo-sigma.png` | Emblema del tracker de Randomizer, escalado y teñido en ejecución. Confirmar autorización de redistribución. |
-| Banner e icono del menú HOME | Derivados del PNG proporcionado por el autor. Revisar los derechos de los elementos que incorpora el logo. El audio del banner es silencio generado. |
-| Parches BPS de Randomizer y recarga | Verificar el contenido de las operaciones de copia y los bytes literales antes de la distribución. El código propio del parche y los recursos que este pueda incorporar requieren revisiones distintas. |
-
-El análisis estructural de los BPS base encontró 18 234 bytes literales
-en el parche estándar y 18 287 en el de textos de objetos. Este recuento
-ayuda a delimitar la revisión, pero no determina el origen ni los
-permisos de esos bytes.
-
-Para el inventario de archivos que van a GitHub, consulta
-[PUBLICACION.md](PUBLICACION.md).
-
+| `Fondo.png`, `encabezado-selector.png`, marcos, iconos y configuraciones | Texturas del selector y del menú táctil. |
+| `x-corriendo.png` | Fotogramas de la animación que aparece durante la generación de una semilla. |
+| `logo-sigma.png` | Emblema de Sigma en el panel de llaves del Randomizer de mGBA. |
+| Banner e icono del menú HOME | Muestran el logo de Mega Man Xtreme DS. El banner es silencioso. |
+| Parches BPS | El generador aplica un BPS a la ROM de entrada. `Recarga-al-morir.bps` se descarga por separado para Vanilla. |
 
 ## Música del selector
 
-Al entrar al selector por primera vez, si falta el audio, el emulador lee
+En mGBA, si falta el audio al abrir el selector, el emulador lee
 `/3ds/xtreme-emulator/vanilla.gbc` y verifica el CRC32 `3A4D94D5`.
-Un núcleo de extracción de GBC ejecuta el comando `$1A` del banco `$04`
-y actualiza el motor original una vez por VBlank. La rutina se instala
-en HRAM y la ROM se abre en modo de solo lectura.
+Un núcleo de extracción de GBC carga la rutina en HRAM, ejecuta el comando `$1A` del banco `$04` y actualiza el motor de audio una vez por VBlank. La ROM se abre en modo de solo lectura.
 
 El emulador procesa varios fotogramas por iteración del selector y escribe
-la pista en un archivo temporal. Tras capturar y cerrar correctamente
-el bucle lo guarda como `/3ds/xtreme-emulator/tema-zero.pcm`, PCM estéreo
-de 16 bits little-endian a 32 768 Hz. Los siguientes arranques reutilizan
-ese archivo. Si el usuario inicia el juego durante la extracción, se
-descarta el temporal y puede volver a intentarse al regresar al selector.
+la pista en un archivo temporal. La pista completa queda en `/3ds/xtreme-emulator/tema-zero.pcm`, en PCM estéreo de 16 bits little-endian a 32 768 Hz. El selector reutiliza ese archivo al volver a abrirlo. Si inicias el juego durante la extracción, el emulador descarta el temporal y vuelve a intentar la extracción cuando regresas al selector.
 
 La reproducción reutiliza los búferes de NDSP y lee en bloques desde la SD.
 Se detiene al cambiar de pantalla o iniciar el juego. El selector sigue
