@@ -11,11 +11,11 @@ Escanea el QR de la edición que quieras instalar o abre el enlace de descarga.
 | mGBA · versión estable | Gambatte · Old 3DS y Old 2DS |
 | :---: | :---: |
 | ![QR de descarga del CIA de mGBA](empaquetado/qr-mgba-cia.png) | ![QR de descarga del CIA de Gambatte](empaquetado/qr-gambatte-cia.png) |
-| [Descargar CIA de mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/MegaManXtremeDS.cia) | [Descargar CIA de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/gambatte-v0.1.0/MegaManXtremeDS-Old2DS-Gambatte.cia) |
+| [Descargar CIA de mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/MegaManXtremeDS.cia) | [Descargar CIA de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/gambatte-v0.1.1/MegaManXtremeDS-Old2DS-Gambatte.cia) |
 
 Puedes instalar ambos CIA en la misma consola. Para abrir el juego desde
 Homebrew Launcher, descarga el `.3dsx` de [mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest)
-o de [Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/gambatte-v0.1.0)
+o de [Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/gambatte-v0.1.1)
 y cópialo a una carpeta dentro de `/3ds/` en la SD.
 
 ## Instalación
@@ -38,12 +38,19 @@ extrae el tema de Zero de tu ROM en el primer uso y lo guarda en la SD.
 ## Jugar
 
 - **Vanilla** abre la ROM de `vanilla.gbc`.
-- En **Randomizer**, configura los objetos, jefes, progresión, equipo inicial
-  y paletas. Toca **Generar** para guardar la ROM y la semilla MXT2 en la SD.
+- En **Randomizer**, elige tus [opciones, equipo inicial y paletas](docs.md#opciones-del-randomizer).
+  Toca **Generar** para guardar la ROM y la semilla MXT2 en la SD.
   Cuando aparezca **ROM generada**, toca **Jugar** y selecciona una semilla.
   La lista marca la última que jugaste. Si confirmas **Borrar**, también se
   elimina la partida y el historial de checkpoints de esa semilla.
 - Pulsa **Select** para pausar o reanudar. Pulsa **X** para volver al selector.
+- Elige **Normal** o **Simple** en el menú **Option** del juego o en su pestaña de ajustes táctil.
+  En **Simple**, pulsa **L** o **R** para hacer dash. En **Normal**,
+  **L** selecciona el arma anterior y **R** la siguiente.
+- Espera a que desaparezcan los proyectiles de X antes de cambiar de arma con
+  los gatillos o con la pantalla táctil.
+- Al editar una paleta del Randomizer, la pantalla superior muestra los colores
+  aplicados a la silueta de X en tiempo real.
 - Usa el botón de **checkpoints** para regresar a un punto visitado sin
   perder una vida. Cada ROM conserva su historial.
 - El guardado normal usa archivos `.sav`. Los estados rápidos están

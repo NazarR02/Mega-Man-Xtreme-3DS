@@ -1,5 +1,7 @@
 #include "touch-menu.h"
 #include "inventory.h"
+#include "xtreme-controls.h"
+#include "xtreme-palette-preview.h"
 #include <citro2d.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,6 +11,8 @@
 #include "xtreme_bar.h"
 #include "xtreme_body.h"
 #include "xtreme_boots.h"
+#include "xtreme_config_normal.h"
+#include "xtreme_config_simple.h"
 #include "xtreme_helmet.h"
 #include "xtreme_keys_button.h"
 #include "xtreme_checkpoints_button.h"
@@ -20,14 +24,15 @@
 #include "xtreme_launch_logo.h"
 #include "xtreme_running_x.h"
 
-enum Page { WEAPONS, ARMOR, ZERO, KEYS, CHECKPOINTS };
-enum Asset { BACKGROUND, BAR, WEAPON_PANEL, WEAPON_ICONS, ARMOR_PANEL, BOOTS, ARMS, BODY, HELMET, TANKS, ZERO_ICONS, KEY_ICON, CHECKPOINT_ICON, HEADER, LOGO, RUNNING_X, ASSET_COUNT };
+enum Page { WEAPONS, ARMOR, CONFIG, ZERO, KEYS, CHECKPOINTS };
+enum Asset { BACKGROUND, BAR, WEAPON_PANEL, WEAPON_ICONS, ARMOR_PANEL, BOOTS, ARMS, BODY, HELMET, TANKS,
+    ZERO_ICONS, KEY_ICON, CHECKPOINT_ICON, HEADER, LOGO, RUNNING_X, CONFIG_NORMAL, CONFIG_SIMPLE, ASSET_COUNT };
 static C2D_SpriteSheet sheets[ASSET_COUNT];
 static C2D_TextBuf textBuffer;
 static C3D_RenderTarget* bottom;
 static C3D_RenderTarget* topLogo;
 static enum Page page;
-static bool dirty, randomizerMode, lastPaused, logoAttached;
+static bool dirty, randomizerMode, lastPaused, topAttached, previewVisible;
 static struct Inventory last;
 static struct CheckpointView lastCheckpoints;
 extern void xtreme_gambatte_set_weapon_graphics(const uint8_t* colors, const uint8_t* tiles,
@@ -52,7 +57,8 @@ bool touchMenuInit(void) {
         LOAD(ZERO_ICONS, xtreme_zero_icons) && LOAD(KEY_ICON, xtreme_keys_button) &&
         LOAD(CHECKPOINT_ICON, xtreme_checkpoints_button) &&
         LOAD(HEADER, xtreme_launch_header) && LOAD(LOGO, xtreme_launch_logo) &&
-        LOAD(RUNNING_X, xtreme_running_x))) {
+        LOAD(RUNNING_X, xtreme_running_x) && LOAD(CONFIG_NORMAL, xtreme_config_normal) &&
+        LOAD(CONFIG_SIMPLE, xtreme_config_simple))) {
         touchMenuFree();
         return false;
     }
@@ -224,16 +230,39 @@ static void drawCheckpoints(const struct CheckpointView* view) {
         160, 132, 0.49f, ink);
 }
 
+static void equipWeapon(const struct InventoryGame* game, unsigned weapon) {
+    uint8_t palette[8];
+    if (!inventoryEquip(game, weapon, palette)) return;
+    struct ProjectileGraphics projectile;
+    const bool decoded = inventoryReadProjectile(game, weapon, &projectile);
+    xtreme_gambatte_set_weapon_graphics(palette, projectile.tiles,
+        decoded ? projectile.size : 0, projectile.palette);
+    dirty = true;
+}
+
+void touchMenuCycleWeapon(const struct InventoryGame* game, int direction) {
+    const struct Inventory inv = inventoryRead(game->ram, game->ramSize);
+    equipWeapon(game, xtremeNextWeapon(inv.weapon, inv.weapons, direction));
+}
+
 bool touchMenuInput(touchPosition position, const struct InventoryGame* game, struct Checkpoints* history) {
     if (!bottom) return false;
     if (position.py >= 196) {
         enum Page next = page;
         if (position.px < 54) next = WEAPONS;
         else if (position.px < 103) next = ARMOR;
+        else if (position.px < 151) next = CONFIG;
         else if (position.px >= 151 && position.px < 201 && inventoryRead(game->ram, game->ramSize).zero) next = ZERO;
         else if (position.px >= 201 && position.px < 248 && randomizerMode) next = KEYS;
         else if (position.px >= 248 && position.px < 296 && checkpointsView(history, game).count) next = CHECKPOINTS;
         if (next != page) { page = next; dirty = true; }
+        return false;
+    }
+    if (page == CONFIG) {
+        if (hit(position, 72, 42, 36, 36) || hit(position, 213, 42, 36, 36)) {
+            inventoryToggleControls(game);
+            dirty = true;
+        }
         return false;
     }
     if (page == CHECKPOINTS) {
@@ -259,14 +288,7 @@ bool touchMenuInput(touchPosition position, const struct InventoryGame* game, st
     if (page != WEAPONS) return false;
     for (unsigned i = 0; i < 9; ++i) {
         if (hit(position, 31 + 48 * (i % 3), 33 + 45 * (i / 3), 32, 32)) {
-            uint8_t palette[8];
-            if (inventoryEquip(game, i, palette)) {
-                struct ProjectileGraphics projectile;
-                const bool decoded = inventoryReadProjectile(game, i, &projectile);
-                xtreme_gambatte_set_weapon_graphics(palette, projectile.tiles,
-                    decoded ? projectile.size : 0, projectile.palette);
-                dirty = true;
-            }
+            equipWeapon(game, i);
             return false;
         }
     }
@@ -290,7 +312,7 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
         checkpoints.canJump != lastCheckpoints.canJump));
     const bool changed = inv.weapon != last.weapon || inv.armor != last.armor || inv.zero != last.zero ||
         inv.zeroEnergy != last.zeroEnergy || inv.keys != last.keys || inv.sigma != last.sigma ||
-        inv.weapons != last.weapons || inv.canEscape != last.canEscape ||
+        inv.weapons != last.weapons || inv.canEscape != last.canEscape || inv.simple != last.simple ||
         memcmp(inv.tanks, last.tanks, sizeof(inv.tanks)) || memcmp(inv.ammo, last.ammo, sizeof(inv.ammo));
     if (!dirty && !changed && !checkpointsChanged && paused == lastPaused) return;
     if (!C3D_FrameBegin(C3D_FRAME_NONBLOCK)) return;
@@ -302,17 +324,21 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
     switch (page) {
     case WEAPONS: drawWeapons(&inv); break;
     case ARMOR: drawArmor(inv.armor); break;
+    case CONFIG:
+        rect(0, 0, 320, 196, C2D_Color32(0, 104, 181, 255));
+        C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheets[inv.simple ? CONFIG_SIMPLE : CONFIG_NORMAL], 0),
+            29, 0, 0.5f, NULL, 261.0f / 320, 196.0f / 240);
+        break;
     case ZERO: drawZero(&inv); break;
     case KEYS: drawKeys(&inv); break;
     case CHECKPOINTS: drawCheckpoints(&checkpoints); break;
     }
     image(BAR, 0, 196);
     // Keep the original bar artwork and cover only actions still unavailable.
-    crop(BAR, 246, 0, 48, 44, 104, 196);
     if (!inv.zero) crop(BAR, 246, 0, 48, 44, 152, 196);
     if (randomizerMode) image(KEY_ICON, 208, 206);
     if (checkpoints.count || page == CHECKPOINTS) image(CHECKPOINT_ICON, 256, 206);
-    static const unsigned tab[] = { 16, 64, 161, 208, 256 };
+    static const unsigned tab[] = { 16, 64, 112, 161, 208, 256 };
     border(tab[page] - 2, 204, 34, 31);
     if (paused) label("PAUSA", 287, 209, 0.34f, C2D_Color32(255, 255, 255, 255));
     C3D_FrameEnd(0);
@@ -376,6 +402,11 @@ static void drawLaunchOptions(const struct LaunchView* view) {
     button(14, 204, 78, 28, "Volver", true);
 }
 
+static uint32_t rgb555(uint16_t color) {
+    const unsigned r = color & 31, g = (color >> 5) & 31, b = (color >> 10) & 31;
+    return C2D_Color32((r << 3) | (r >> 2), (g << 3) | (g >> 2), (b << 3) | (b >> 2), 255);
+}
+
 static void drawLaunchPalettes(const struct LaunchView* view) {
     centered("Paletas", 160, 5, 0.58f, INK);
     centered(paletteNames[view->palette], 160, 31, 0.53f, INK);
@@ -384,8 +415,7 @@ static void drawLaunchPalettes(const struct LaunchView* view) {
     for (unsigned i = 0; i < RANDOMIZER_COLORS; ++i) {
         const uint16_t color = view->settings.colors[view->palette][i];
         const int x = 54 + 54 * i;
-        rect(x, 60, 28, 25, C2D_Color32((color & 31) * 255 / 31,
-            (color >> 5 & 31) * 255 / 31, (color >> 10 & 31) * 255 / 31, 255));
+        rect(x, 60, 28, 25, rgb555(color));
         if (i == view->color) border(x - 2, 58, 32, 29);
     }
     static const char* const channels[] = { "Rojo", "Verde", "Azul" };
@@ -457,19 +487,27 @@ static void drawSeeds(const struct XtremeSeeds* list) {
 }
 
 bool touchMenuLaunch(const struct LaunchView* view) {
-    const bool drawLogo = !logoAttached;
-    if (drawLogo) {
+    const bool preview = view->page == LAUNCH_PALETTES;
+    if (!topAttached) {
         gfxSetScreenFormat(GFX_TOP, GSP_BGR8_OES);
         C3D_RenderTargetSetOutput(topLogo, GFX_TOP, GFX_LEFT,
             GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
     }
     if (!C3D_FrameBegin(C3D_FRAME_NONBLOCK)) return false;
     C2D_TextBufClear(textBuffer);
-    if (drawLogo) {
-        C2D_TargetClear(topLogo, C2D_Color32(0, 0, 0, 255));
+    if (!topAttached || preview || previewVisible) {
+        C2D_TargetClear(topLogo, preview ? C2D_Color32(82, 101, 119, 255) : C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(topLogo);
-        image(LOGO, 20, 38);
-        logoAttached = true;
+        if (preview) {
+            const uint16_t* palette = view->settings.colors[view->palette];
+            uint32_t colors[4];
+            for (unsigned i = 1; i < 4; ++i) colors[i] = rgb555(palette[i]);
+            xtremeDrawPalettePreview(colors, 1, rect);
+        } else {
+            image(LOGO, 20, 38);
+        }
+        topAttached = true;
+        previewVisible = preview;
     }
     C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
     C2D_SceneBegin(bottom);
@@ -508,6 +546,7 @@ bool touchMenuLaunch(const struct LaunchView* view) {
 void touchMenuLeaveLauncher(void) {
     if (C3D_FrameBegin(0)) C3D_FrameEnd(0);
     C3D_RenderTargetDetachOutput(topLogo);
-    logoAttached = false;
+    topAttached = false;
+    previewVisible = false;
     gfxSetScreenFormat(GFX_TOP, GSP_RGB565_OES);
 }

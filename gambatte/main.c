@@ -321,7 +321,17 @@ static const char* run(const char* path, bool randomizer, bool automated) {
             deadline = svcGetSystemTick();
             continue;
         }
-        keys = automated ? replayKeys(frame) : mapKeys(hidKeysHeld() & ~KEY_SELECT);
+        uint32_t held = hidKeysHeld() & ~KEY_SELECT;
+        if (!automated && (held & (KEY_L | KEY_R)) && inventoryPlayable(inventory.ram, inventory.ramSize)) {
+            if (inventorySimpleControls(inventory.ram, inventory.ramSize)) {
+                held |= KEY_START;
+            } else {
+                const uint32_t shoulders = pressed & (KEY_L | KEY_R);
+                if (shoulders == KEY_L || shoulders == KEY_R)
+                    touchMenuCycleWeapon(&inventory, shoulders == KEY_L ? -1 : 1);
+            }
+        }
+        keys = automated ? replayKeys(frame) : mapKeys(held);
         const uint64_t start = svcGetSystemTick();
         retro_run();
         const uint64_t coreTime = svcGetSystemTick() - start;

@@ -1,11 +1,13 @@
 #include "inventory.h"
+#include "xtreme-controls.h"
 #include <string.h>
 
 enum {
     TANKS = 0xD368, AMMO = 0xD36D, ARMOR = 0xD383, ZERO_ENERGY = 0xD37D,
     MAX_HP = 0xD384, WEAPON = 0xD395, ZERO = 0xD3A0, KEYS = 0xD3E2, SIGMA = 0xD3E3,
     HP = 0xD521, TANK_OWNED = 0x80, TANK_CAPACITY = 12,
-    ZERO_ACTIVE = 0xD3A1, ZERO_FREE = 0xD3A8, STAGE_ID = 0xD35F, STAGE_EXIT = 0xD3AC,
+    ZERO_ACTIVE = 0xD3A1, ZERO_FREE = 0xD3A8, CONTROL_MODE = 0xD3A9,
+    STAGE_ID = 0xD35F, STAGE_EXIT = 0xD3AC,
     INTRO_STAGE = 9, STAGE_COUNT = 13
 };
 
@@ -83,10 +85,20 @@ bool inventoryPlayable(const uint8_t* ram, size_t size) {
         !WRAM(0xD32D) && WRAM(0xD5BC) != 0x8C && !WRAM(STAGE_EXIT);
 }
 
+bool inventorySimpleControls(const uint8_t* ram, size_t size) {
+    return ram && size >= 0x2000 && WRAM(CONTROL_MODE) != 0;
+}
+
+void inventoryToggleControls(const struct InventoryGame* game) {
+    uint8_t* ram = game->ram;
+    if (ram && game->ramSize >= 0x2000) WRAM(CONTROL_MODE) = !WRAM(CONTROL_MODE);
+}
+
 struct Inventory inventoryRead(const uint8_t* ram, size_t size) {
     struct Inventory view = {0};
     if (!ram || size < 0x2000) return view;
     view.playable = inventoryPlayable(ram, size);
+    view.simple = inventorySimpleControls(ram, size);
     view.weapon = WRAM(WEAPON);
     view.weapons = 1;
     view.armor = WRAM(ARMOR);
@@ -125,7 +137,8 @@ struct Inventory inventoryReadGame(const struct InventoryGame* game) {
 bool inventoryEquip(const struct InventoryGame* game, unsigned weapon, uint8_t palette[8]) {
     uint8_t* ram = game->ram;
     const struct Inventory view = inventoryRead(ram, game->ramSize);
-    if (!view.playable || WRAM(ZERO_ACTIVE) || weapon >= 9 || weapon == view.weapon ||
+    if (!view.playable || WRAM(ZERO_ACTIVE) || WRAM(XTREME_SHOT_COUNT) ||
+        WRAM(XTREME_SPECIAL_SHOT_COUNT) || weapon >= 9 || weapon == view.weapon ||
         !(view.weapons & (1u << weapon))) return false;
     const uint8_t* settings = romAt(game, 0x18, 0x4A6D, 0x48);
     const uint8_t* entry = romAt(game, 0x15, 0x6DA4 + 2 * weapon, 2);
@@ -138,7 +151,6 @@ bool inventoryEquip(const struct InventoryGame* game, unsigned weapon, uint8_t p
     memcpy(palette, colors, 8);
     // The original stage loop uses this request to reload projectile tiles and palette.
     WRAM(0xD398) = settings[0x4AAC - 0x4A6D + weapon];
-    WRAM(0xD596) = WRAM(0xD532) = 0;
     if (WRAM(0xD3AA) & 1) memset(&WRAM(0xD570), 0, 5);
     return true;
 }

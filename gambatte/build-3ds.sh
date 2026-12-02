@@ -60,6 +60,8 @@ build_texture bar "botones inferiores.png"
 build_texture weapons "menusuparmastnkesc.png"
 build_texture weapon_icons "iconosarmas.png"
 build_texture armor "menuarmadura.png"
+build_texture config_normal "config-normal.png"
+build_texture config_simple "config-simple.png"
 build_texture boots "boots.png"
 build_texture arms "buster.png"
 build_texture body "armor.png"
@@ -109,4 +111,4 @@ arm-none-eabi-g++ "${flags[@]}" -specs=3dsx.specs "${objects[@]}" "$core/gambatt
 3dsxtool "$elf" "$dist/MegaManXtremeDS-Old2DS-Gambatte.3dsx" --smdh="$smdh"
 arm-none-eabi-strip -o "$build/gambatte-stripped.elf" "$elf"
 "$MAKEROM" -f cia -o "$dist/MegaManXtremeDS-Old2DS-Gambatte.cia" -rsf "$here/MegaManXtremeDS-Gambatte.rsf" \
-    -target t -exefslogo -elf "$build/gambatte-stripped.elf" -icon "$smdh" -banner "$banner" -major 0 -minor 1 -micro 0
+    -target t -exefslogo -elf "$build/gambatte-stripped.elf" -icon "$smdh" -banner "$banner" -major 0 -minor 1 -micro 1

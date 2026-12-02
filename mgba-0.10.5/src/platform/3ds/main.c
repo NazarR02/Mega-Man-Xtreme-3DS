@@ -38,6 +38,8 @@
 #include "xtreme_zero_icons.h"
 #include "xtreme_config_normal.h"
 #include "xtreme_config_simple.h"
+#include "xtreme-controls.h"
+#include "xtreme-palette-preview.h"
 #include "xtreme_bar.h"
 #include "xtreme_keys_button.h"
 #include "xtreme_checkpoints_button.h"
@@ -556,7 +558,8 @@ static void _applyPlayerWeaponPalette(struct mCore* core, unsigned id) {
 
 static void _equipWeapon(struct mCore* core, unsigned id) {
 	if (!inventory.inStage || !inventory.unlocked[id] || _gameRead(core, ZERO_ACTIVE)) return;
-	if (id == inventory.weapon) return;
+	if (id == inventory.weapon || _gameRead(core, XTREME_SHOT_COUNT) ||
+		_gameRead(core, XTREME_SPECIAL_SHOT_COUNT)) return;
 	// Pause menu equipment tables at 18:4A6D through 18:4A91.
 	static const struct { unsigned address, table; } settings[] = {
 		{ 0xD531, 0x4A6D }, { 0xD580, 0x4A76 }, { 0xD5E0, 0x4A7F },
@@ -570,8 +573,6 @@ static void _equipWeapon(struct mCore* core, unsigned id) {
 	// 03F:5DD0 consumes this request before updating entities. The ROM then
 	// loads the projectile tiles at 8BC0 and applies their OBJ palette.
 	_gameWrite(core, 0xD398, core->rawRead8(core, 0x4AAC + id, 0x18));
-	_gameWrite(core, 0xD596, 0);
-	_gameWrite(core, 0xD532, 0);
 	if (_gameRead(core, 0xD3AA) & 1) {
 		for (unsigned i = 0; i < 5; ++i) _gameWrite(core, 0xD570 + i, 0);
 	}
@@ -1247,10 +1248,12 @@ static void _drawScreenshot(struct mGUIRunner* runner, const color_t* pixels, un
 }
 
 static uint16_t _pollGameInput(struct mGUIRunner* runner) {
-	UNUSED(runner);
-
 	hidScanInput();
 	uint32_t activeKeys = hidKeysHeld() & ~KEY_SELECT;
+	if ((activeKeys & (KEY_L | KEY_R)) && inventory.simple && inventory.inStage &&
+		_gameRead(runner->core, 0xD501) == 2 && !_gameRead(runner->core, STAGE_EXIT)) {
+		activeKeys |= KEY_START;
+	}
 	uint16_t keys = mInputMapKeyBits(&runner->core->inputMap, _3DS_INPUT, activeKeys, 0);
 	keys |= (activeKeys >> 24) & 0xF0;
 	return keys;
@@ -1335,6 +1338,18 @@ static bool _running(struct mGUIRunner* runner) {
 	}
 	if ((pressed & KEY_Y) && !(xtreme && (hidKeysHeld() & KEY_L))) _captureGameFrame(runner);
 	if (xtreme && (pressed & (KEY_TOUCH | KEY_Y))) _readInventory(core);
+	const u32 shoulders = pressed & (KEY_L | KEY_R);
+	if (xtreme && !xtremePaused && !inventory.simple && inventory.inStage &&
+		(shoulders == KEY_L || shoulders == KEY_R) && _gameRead(core, 0xD501) == 2 &&
+		!_gameRead(core, STAGE_EXIT)) {
+		uint16_t unlocked = 0;
+		for (unsigned i = 0; i < 9; ++i) {
+			if (inventory.unlocked[i]) unlocked |= 1u << i;
+		}
+		const unsigned id = xtremeNextWeapon(inventory.weapon, unlocked, shoulders == KEY_L ? -1 : 1);
+		_equipWeapon(core, id);
+		inventory.weapon = _gameRead(core, EQUIPPED_WEAPON);
+	}
 
 	return true;
 }
@@ -1936,6 +1951,24 @@ static void _drawRandomizerPalette(struct GUIFont* font) {
 	_randomizerButton(font, &restoreButton, "Restaurar paleta", false);
 }
 
+static void _palettePreviewRect(int x, int y, int width, int height, uint32_t color) {
+	// ctrAddRectEx clips positive-width quads starting at x >= 400.
+	if (x >= 400) _menuRect(x + width, y, -width, height, color);
+	else _menuRect(x, y, width, height, color);
+}
+
+static void _drawRandomizerPalettePreview(void) {
+	const unsigned scaleX = gfxIsWide() ? 2 : 1;
+	const uint16_t* palette = randomizerSettings.colors[randomizerPalette];
+	uint32_t colors[4];
+	for (unsigned i = 1; i < 4; ++i) colors[i] = _menuRgb555(palette[i]);
+	C3D_FrameDrawOn(topScreen[doubleBuffer]);
+	ctrSetViewportSize(400 * scaleX, 240, true);
+	_menuRect(0, 0, 400 * scaleX, 240, 0xFF776552);
+	xtremeDrawPalettePreview(colors, scaleX, _palettePreviewRect);
+	ctrFlushBatch();
+}
+
 static void _randomizerPaletteInput(u32 pressed, u32 held, touchPosition touch) {
 	if (pressed & KEY_B) {
 		randomizerPage = RANDOMIZER_OPTIONS;
@@ -2326,6 +2359,8 @@ int main() {
 
 		_drawStart();
 		if (selectingMode) _drawLaunchLogo();
+		else if (generationPhase == GENERATION_IDLE && randomizerPage == RANDOMIZER_PALETTE)
+			_drawRandomizerPalettePreview();
 		_guiPrepare();
 		if (generationPhase != GENERATION_IDLE) {
 			_drawRandomizerLoading(font);

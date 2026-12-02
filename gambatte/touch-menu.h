@@ -21,6 +21,7 @@ void touchMenuBegin(bool randomizer);
 void touchMenuEnd(void);
 void touchMenuFree(void);
 bool touchMenuInput(touchPosition position, const struct InventoryGame* game, struct Checkpoints* history);
+void touchMenuCycleWeapon(const struct InventoryGame* game, int direction);
 void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* history, bool paused);
 bool touchMenuLaunch(const struct LaunchView* view);
 void touchMenuLeaveLauncher(void);

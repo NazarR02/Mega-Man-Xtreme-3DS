@@ -45,18 +45,49 @@ BM6E. Estas direcciones corresponden a la revisión compatible.
 | Función o dato | Implementación |
 | --- | --- |
 | Arma equipada | `_equipWeapon` escribe el ID en `$D395` y los parámetros de disparo que toma de las tablas del banco 18. |
-| Colores y proyectiles | `_applyPlayerWeaponPalette` copia la paleta del banco 15 a `$D38D` y a la paleta OBJ de X. `_equipWeapon` escribe el selector del arma en `$D398`. Durante la fase, la rutina original consume esa solicitud y carga los tiles y la paleta del proyectil. |
+| Colores y proyectiles | El cambio de arma, por toque o con los gatillos, espera a que los contadores de disparos de X `$D532` y `$D596` estén en cero. En mGBA, `_applyPlayerWeaponPalette` copia la paleta del banco 15 a `$D38D` y a la paleta OBJ de X. `_equipWeapon` escribe el selector del arma en `$D398`, que la rutina original consume para cargar los tiles y la paleta del proyectil. |
 | Energía de armas | Los ocho pares empiezan en `$D36D`. Cada par guarda la energía y el indicador de desbloqueo. |
 | Sub-Tanks | `$D368–$D36B` guarda los tanques. El bit 7 indica propiedad y los bits inferiores la carga. `_useTank` actualiza la vida, consume el tanque y reordena las cargas. |
 | Armadura | `$D383` guarda los bits de casco, brazos, cuerpo y botas. Cada pieza se dibuja como una capa sobre la silueta. |
 | Zero | `$D3A0` indica las habilidades, `$D37D` guarda la energía y `_useZeroSkill` cobra el coste y solicita el estado de ataque correspondiente. |
-| Configuración | El selector Normal/Simple lee y actualiza `$D3A9`. El propio juego habilita el dash con Start en modo Simple. |
+| Controles | Los gatillos consultan `$D3A9`, que guarda el modo elegido en **Option** del juego. En Simple, L y R envían el mismo input que Start para que el juego haga el dash. En Normal, L y R recorren las armas desbloqueadas y actualizan sus sprites y paletas con la misma ruta que el menú táctil. |
 | Escape | En Vanilla requiere haber derrotado al jefe. En Randomizer permite salir con el jefe vivo, excepto en la fase introductoria. Si está permitido, escribe el motivo 3 en `$D3AC` y el juego procesa la salida. |
 | Llaves | `$D3E2` y `$D3E3` contienen las llaves de jefes y Sigma. El color de cada jefe se lee de la tabla del menú de llaves de la ROM Randomizer. |
 
 ## Generación Randomizer
 
-1. Configura las siete opciones, el equipo inicial y las nueve paletas RGB555. **Custom → Mod** permite elegir 16 elementos, que el generador guarda en una máscara y convierte a los IDs del juego.
+### Opciones del Randomizer
+
+| Opción | Sí | No |
+| --- | --- | --- |
+| **Objetos** | Mezcla las recompensas de los lugares donde originalmente encuentras Heart Tanks, Sub-Tanks y habilidades de Zero. Las cápsulas de Zero pertenecen a este grupo. | Conserva las recompensas originales de esos lugares. Si ya empiezas con una recompensa, se sustituye por otra. |
+| **Cápsulas** | Mezcla las cuatro cápsulas de armadura. Con **Recompensas de jefes** activado, sus recompensas se pueden intercambiar con las de otros grupos activados. | Conserva la pieza original de cada cápsula de armadura, salvo si ya la tienes como equipo inicial. |
+| **Recompensas de jefes** | Mezcla las armas y las recompensas de los jefes con las ubicaciones habilitadas por **Objetos** y **Cápsulas**. Puedes encontrar un arma en una fase y recibir una pieza de armadura al derrotar a un jefe. | Mantiene las armas de jefe como recompensas de combate. El generador sigue barajando qué arma entrega cada jefe. |
+| **Jefes bloqueados** | Reparte ocho llaves por las fases y exige la llave correspondiente para combatir a cada Maverick. | Empiezas con las ocho llaves de los Mavericks y puedes combatirlos sin buscarlas. Las dos llaves de Sigma se siguen buscando en ambos ajustes. |
+| **Progresión completa** | Valida que puedas visitar todas las ubicaciones de recompensas, derrotar a los ocho Mavericks y conseguir toda la armadura. Si activas **Jefes bloqueados**, también comprueba que puedas obtener sus ocho llaves. | Valida que puedas llegar al final, con las dos llaves de Sigma y al menos un arma de jefe. Si aleatorizas debilidades, también comprueba que puedas obtener el arma efectiva contra Sigma. |
+| **Textos de objetos** | Muestra un aviso al obtener una recompensa para identificar lo que acabas de conseguir. | Desactiva los avisos añadidos por el Randomizer. La distribución de recompensas sigue las demás opciones. |
+| **Debilidades de jefes** | Reasigna las debilidades de los ocho Mavericks y de Sigma, ajusta el daño y puede cambiar la reacción especial de varios jefes al impacto. La validación reserva un Maverick que puedes combatir con el X-Buster. | Usa las debilidades originales de esos jefes. |
+
+**Objetos**, **Cápsulas** y **Recompensas de jefes** vienen activadas al abrir la aplicación.
+
+### Equipo inicial
+
+| Modo | Con qué empiezas |
+| --- | --- |
+| **Ninguno** | X-Buster y el equipo base. El generador vuelve a intentar la distribución si la progresión requiere equipo adicional. |
+| **Normal** | Dos recompensas al azar del grupo de piezas de armadura y armas. |
+| **Generoso** | Cuatro recompensas al azar. La selección prioriza dos entre botas, casco, brazos, Speed Burner y Spin Wheel. |
+| **Custom** | Toca **Mod** para elegir cualquiera de las cuatro piezas de armadura, ocho armas y cuatro habilidades de Zero. |
+
+En **Normal**, **Generoso** y **Custom**, el generador puede añadir equipo inicial para resolver un bloqueo de progresión. Si desactivas **Jefes bloqueados**, también recibes las ocho llaves de los Mavericks, sea cual sea el modo de equipo.
+
+### Paletas
+
+Usa las flechas para elegir entre la paleta del X-Buster y las de las otras ocho armas. Toca un color y ajusta los deslizadores **Rojo**, **Verde** y **Azul**. La pantalla superior muestra la silueta de X con los cambios en los colores visibles. El primer color corresponde al índice transparente del sprite. **Restaurar paleta** recupera los colores originales de la paleta seleccionada.
+
+### Crear y abrir una semilla
+
+1. Elige las opciones, el equipo inicial y las paletas para la nueva semilla.
 2. Toca **Generar**. La aplicación abre `vanilla.gbc`, comprueba su tamaño y CRC, y aplica el parche BPS correspondiente. QuickJS ejecuta la generación en segundo plano mientras ves la pantalla de carga.
 3. El generador crea una semilla MXT2, valida la progresión y guarda las recompensas, opciones y paletas en `mxt-<id>.gbc`. El aviso **ROM generada** aparece cuando también queda guardado el código en `mxt-<id>.txt`.
 4. Toca **Jugar** y selecciona una semilla. La lista marca la última jugada e incluye `randomizer.gbc` si copiaste esa ROM a la carpeta de la aplicación.

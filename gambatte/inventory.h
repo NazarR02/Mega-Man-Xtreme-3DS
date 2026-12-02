@@ -9,7 +9,7 @@ struct Inventory {
     uint8_t weapon, armor, zero, zeroEnergy, keys, sigma;
     uint8_t tanks[4], ammo[9];
     uint16_t weapons;
-    bool playable, canEscape;
+    bool playable, canEscape, simple;
 };
 struct InventoryGame {
     uint8_t* ram;
@@ -26,6 +26,8 @@ struct ProjectileGraphics {
 
 struct Inventory inventoryRead(const uint8_t* ram, size_t size);
 bool inventoryPlayable(const uint8_t* ram, size_t size);
+bool inventorySimpleControls(const uint8_t* ram, size_t size);
+void inventoryToggleControls(const struct InventoryGame* game);
 struct Inventory inventoryReadGame(const struct InventoryGame* game);
 bool inventoryUseTank(uint8_t* ram, size_t size, unsigned slot);
 bool inventoryEquip(const struct InventoryGame* game, unsigned weapon, uint8_t palette[8]);
