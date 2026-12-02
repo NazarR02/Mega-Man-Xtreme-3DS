@@ -59,7 +59,7 @@ BM6E. Estas direcciones corresponden a la revisión compatible.
 | Armadura | `$D383` guarda los bits de casco, brazos, cuerpo y botas. Cada pieza se dibuja como una capa sobre la silueta. |
 | Zero | `$D3A0` indica las habilidades, `$D37D` guarda la energía y `_useZeroSkill` cobra el coste y solicita el estado de ataque correspondiente. |
 | Configuración | El selector Normal/Simple lee y actualiza `$D3A9`. El propio juego habilita el dash con Start en modo Simple. |
-| Escape | Lee la marca de jefe derrotado para la fase actual. Si está permitido, escribe el motivo 3 en `$D3AC` y el juego procesa la salida. |
+| Escape | En Vanilla requiere haber derrotado al jefe. En Randomizer permite salir con el jefe vivo, excepto en la fase introductoria. Si está permitido, escribe el motivo 3 en `$D3AC` y el juego procesa la salida. |
 | Llaves | `$D3E2` y `$D3E3` contienen las llaves de jefes y Sigma. El color de cada jefe se lee de la tabla del menú de llaves de la ROM Randomizer. |
 
 ## Generación Randomizer

@@ -27,6 +27,7 @@
 #include <mgba-util/threading.h>
 #include "ctr-gpu.h"
 #include "xtreme-randomizer.h"
+#include "xtreme-seeds.h"
 #include "xtreme-selector-audio.h"
 #include "xtreme_background.h"
 #include "xtreme_launch_header.h"
@@ -328,6 +329,8 @@ static const char* const xtremePaths[] = {
 	"/3ds/xtreme-emulator/randomizer.gbc",
 };
 static int xtremeMode = -1;
+static const char* seedToMark;
+static bool seedMarkFailed;
 static char captureStatus[64];
 static bool xtremePaused;
 // Compare the game's rendered pixels before scaling or drawing the touch UI.
@@ -486,7 +489,7 @@ enum {
 	ZERO_ENERGY = 0xD37D, ZERO_ACTIVE = 0xD3A1, ZERO_FREE = 0xD3A8,
 	CONTROL_MODE = 0xD3A9, BOSS_KEYS = 0xD3E2, SIGMA_KEYS = 0xD3E3,
 	STAGE_ID = 0xD35F, EXTRA_LIVES = 0xD365, STAGE_CHECKPOINT = 0xD366,
-	STAGE_EXIT = 0xD3AC, EXIT_DEATH = 2,
+	STAGE_EXIT = 0xD3AC, EXIT_DEATH = 2, INTRO_STAGE = 9, STAGE_COUNT = 13,
 	PLAYER_HEALTH = 0xD521, TANK_OWNED = 0x80, TANK_CAPACITY = 12, ZERO_CAPACITY = 28
 };
 
@@ -502,9 +505,17 @@ static void _readInventory(struct mCore* core) {
 	inventory.inStage = _gameRead(core, 0xCFA1) == 0x0A && (_gameRead(core, PLAYER_HEALTH) & 0x7F) &&
 		!_gameRead(core, 0xD32D) && _gameRead(core, 0xD5BC) != 0x8C;
 	const unsigned stage = _gameRead(core, STAGE_ID);
-	// 1E:7398 checks the defeated-boss flag for the eight selectable stages.
-	inventory.canEscape = inventory.inStage && !_gameRead(core, ZERO_ACTIVE) && stage < 8 &&
-		(_gameRead(core, core->rawRead16(core, 0x73A9 + 2 * stage, 0x1E)) & 0x40);
+	inventory.canEscape = false;
+	if (inventory.inStage && !_gameRead(core, ZERO_ACTIVE)) {
+		if (xtremeMode == 1) {
+			// The Randomizer patch at 18:484F skips the defeated-boss requirement.
+			inventory.canEscape = stage < STAGE_COUNT && stage != INTRO_STAGE &&
+				_gameRead(core, 0xD501) == 2 && !_gameRead(core, STAGE_EXIT);
+		} else if (stage < 8) {
+			// 1E:7398 checks the defeated-boss flag for the eight selectable stages.
+			inventory.canEscape = (_gameRead(core, core->rawRead16(core, 0x73A9 + 2 * stage, 0x1E)) & 0x40) != 0;
+		}
+	}
 	if (!inventoryDigitsReady) _loadInventoryDigits(core);
 	inventory.armor = _gameRead(core, ARMOR_FLAGS);
 	inventory.weapon = _gameRead(core, EQUIPPED_WEAPON);
@@ -707,7 +718,7 @@ static void _drawConfigPage(void) {
 static void _drawWeaponsPanel(void) {
 	_drawMenuTexture(MENU_WEAPONS, 0);
 	if (!inventory.canEscape) {
-		_drawMenuQuad(MENU_WEAPONS, 207, 150, 113, 32, 207, 150, 113, 32, 0xFF686868);
+		_drawMenuQuad(MENU_WEAPONS, 209, 152, 30, 28, 209, 152, 30, 28, 0xFF686868);
 		ctrFlushBatch();
 	}
 }
@@ -922,6 +933,10 @@ static void _setup(struct mGUIRunner* runner) {
 }
 
 static void _gameLoaded(struct mGUIRunner* runner) {
+	if (seedToMark) {
+		seedMarkFailed = !xtremeSeedMarkPlayed(XTREME_SEED_DIRECTORY, seedToMark);
+		seedToMark = NULL;
+	}
 	switch (runner->core->platform(runner->core)) {
 #ifdef M_CORE_GBA
 		// TODO: Move these to callbacks
@@ -1561,14 +1576,15 @@ THREAD_ENTRY _core2Test(void* context) {
 	UNUSED(context);
 }
 
-enum RandomizerPage { RANDOMIZER_CLOSED, RANDOMIZER_OPTIONS, RANDOMIZER_PALETTE, RANDOMIZER_CUSTOM_GEAR };
+enum RandomizerPage { RANDOMIZER_CLOSED, RANDOMIZER_OPTIONS, RANDOMIZER_PALETTE, RANDOMIZER_CUSTOM_GEAR, RANDOMIZER_SEEDS };
 static enum RandomizerPage randomizerPage;
 static struct XtremeRandomizer randomizerSettings = { .options = 7, .gear = RANDOMIZER_GEAR_NORMAL };
 static struct XtremeRandomizer randomizerDefaults;
 static bool randomizerPalettesLoaded;
 static unsigned randomizerPalette;
 static unsigned randomizerColor;
-static char recentRandomizer[96];
+static struct XtremeSeeds seedList;
+static char selectedSeedPath[SEED_PATH_SIZE];
 static char randomizerError[96];
 static char generatedRandomizer[96];
 static uint8_t* randomizerSource;
@@ -1589,18 +1605,6 @@ static const char* const randomizerPalettes[] = {
 	"X-Buster", "Shotgun Ice", "Electric Spark", "Storm Tornado", "Rolling Shield",
 	"Spin Wheel", "Magnet Mine", "Silk Shot", "Speed Burner"
 };
-
-static void _loadRecentRandomizer(void) {
-	FILE* file = fopen("/3ds/xtreme-emulator/randomizer-last.txt", "r");
-	if (!file) return;
-	char name[32];
-	if (fgets(name, sizeof(name), file) && strlen(name) == 24 &&
-		!strncmp(name, "mxt-", 4) && strspn(name + 4, "0123456789abcdef") == 16 &&
-		!strcmp(name + 20, ".gbc")) {
-		snprintf(recentRandomizer, sizeof(recentRandomizer), "/3ds/xtreme-emulator/%s", name);
-	}
-	fclose(file);
-}
 
 static void _generateRandomizer(void* unused) {
 	UNUSED(unused);
@@ -1664,10 +1668,9 @@ static void _updateRandomizerGeneration(void) {
 		}
 		_clearRandomizerResult();
 		if (generatedOk) {
-			snprintf(recentRandomizer, sizeof(recentRandomizer), "%s", generatedRandomizer);
 			FILE* file = fopen("/3ds/xtreme-emulator/randomizer-last.txt", "w");
 			if (file) {
-				fputs(strrchr(recentRandomizer, '/') + 1, file);
+				fputs(strrchr(generatedRandomizer, '/') + 1, file);
 				fclose(file);
 			}
 			randomizerSaved = true;
@@ -1693,6 +1696,11 @@ struct RandomizerButton {
 static const struct RandomizerButton palettesButton = { 14, 170, 92, 23 };
 static const struct RandomizerButton generateButton = { 114, 170, 92, 23 };
 static const struct RandomizerButton playButton = { 214, 170, 92, 23 };
+static const struct RandomizerButton seedBackButton = { 14, 203, 92, 30 };
+static const struct RandomizerButton seedDeleteButton = { 114, 203, 92, 30 };
+static const struct RandomizerButton seedPlayButton = { 214, 203, 92, 30 };
+static const struct RandomizerButton seedPrevButton = { 14, 169, 75, 24 };
+static const struct RandomizerButton seedNextButton = { 231, 169, 75, 24 };
 static const struct RandomizerButton optionsBackButton = { 14, 204, 78, 28 };
 static const struct RandomizerButton gearBackButton = { 104, 204, 112, 28 };
 static const struct RandomizerButton paletteBackButton = { 14, 204, 114, 28 };
@@ -1794,6 +1802,48 @@ static void _drawRandomizerLoading(struct GUIFont* font) {
 		_menuRect(FIRST_SEGMENT_X + SEGMENT_STEP * i, 118, SEGMENT_WIDTH, 12, color);
 	}
 	ctrFlushBatch();
+}
+
+
+static void _drawSeedList(struct GUIFont* font) {
+	_drawRandomizerSurface();
+	GUIFontPrint(font, 160, 22, GUI_ALIGN_HCENTER, randomizerInk, "Semillas del Randomizer");
+	if (seedList.confirmDelete) {
+		const struct XtremeSeed* seed = &seedList.entries[seedList.selected];
+		GUIFontPrint(font, 160, 77, GUI_ALIGN_HCENTER, randomizerInk, "Borrar esta semilla?");
+		GUIFontPrint(font, 160, 104, GUI_ALIGN_HCENTER, randomizerInk, seed->title);
+		GUIFontPrint(font, 160, 128, GUI_ALIGN_HCENTER, randomizerInk, seed->file);
+		GUIFontPrint(font, 160, 155, GUI_ALIGN_HCENTER, randomizerInk, "Se borraran la partida y los checkpoints");
+		_randomizerButton(font, &seedBackButton, "Cancelar", true);
+		_randomizerButton(font, &seedPlayButton, "Confirmar", true);
+		return;
+	}
+	_randomizerButton(font, &seedBackButton, "Volver", true);
+	if (seedList.count) {
+		const size_t first = seedList.selected / SEED_ROWS * SEED_ROWS;
+		for (size_t i = first; i < seedList.count && i < first + SEED_ROWS; ++i) {
+			const struct XtremeSeed* seed = &seedList.entries[i];
+			const int y = SEED_ROW_TOP + (i - first) * SEED_ROW_STEP;
+			const bool selected = i == seedList.selected;
+			const uint32_t text = selected ? 0xFFFFFFFF : randomizerInk;
+			_menuRect(14, y, 292, 25, selected ? randomizerBlue : randomizerControl);
+			const bool latest = !strcmp(seed->file, seedList.lastPlayed);
+			if (latest) _menuRect(200, y + 4, 103, 17, randomizerInk);
+			ctrFlushBatch();
+			GUIFontPrint(font, 22, y + 11, GUI_ALIGN_LEFT, text, seed->title);
+			GUIFontPrint(font, 22, y + 23, GUI_ALIGN_LEFT, text, seed->file);
+			if (latest) GUIFontPrint(font, 251, y + 17, GUI_ALIGN_HCENTER, inventoryYellow, "Ultima jugada");
+		}
+		if (first) _randomizerButton(font, &seedPrevButton, "<", false);
+		if (first + SEED_ROWS < seedList.count) _randomizerButton(font, &seedNextButton, ">", false);
+		GUIFontPrintf(font, 160, 181, GUI_ALIGN_HCENTER, randomizerInk, "%zu / %zu",
+			first / SEED_ROWS + 1, (seedList.count - 1) / SEED_ROWS + 1);
+		_randomizerButton(font, &seedDeleteButton, "Borrar", true);
+		_randomizerButton(font, &seedPlayButton, "Jugar", true);
+	} else {
+		GUIFontPrint(font, 160, 98, GUI_ALIGN_HCENTER, randomizerInk, "No hay semillas guardadas.");
+	}
+	if (seedList.status) GUIFontPrint(font, 160, 195, GUI_ALIGN_HCENTER, randomizerInk, seedList.status);
 }
 
 static void _drawRandomizerOptions(struct GUIFont* font) {
@@ -2166,7 +2216,6 @@ int main() {
 	_map3DSKey(&runner.params.keyMap, KEY_CSTICK_DOWN, mGUI_INPUT_DECREASE_BRIGHTNESS);
 
 	const char* missingRom = NULL;
-	_loadRecentRandomizer();
 	while (aptMainLoop()) {
 		hidScanInput();
 		u32 pressed = hidKeysDown();
@@ -2175,6 +2224,7 @@ int main() {
 		if (held & KEY_TOUCH) hidTouchRead(&touch);
 		int mode = -1;
 		const char* gamePath = NULL;
+		bool selectedSeed = false;
 		if (generationPhase != GENERATION_IDLE) {
 			_updateRandomizerGeneration();
 		} else if (randomizerPage == RANDOMIZER_PALETTE) {
@@ -2186,9 +2236,22 @@ int main() {
 				((touch.px >= 10 && touch.px < 158) || (touch.px >= 170 && touch.px < 318))) {
 				randomizerSettings.customGear ^= 1u << _customGearIndex(touch.px >= 160, (touch.py - 36) / 17);
 			}
+		} else if (randomizerPage == RANDOMIZER_SEEDS) {
+			const enum XtremeSeedAction action = xtremeSeedsInput(&seedList, pressed, touch.px, touch.py);
+			if (action == SEED_BACK) randomizerPage = RANDOMIZER_OPTIONS;
+			if (action == SEED_PLAY && xtremeSeedPath(&seedList, selectedSeedPath)) {
+				selectedSeed = true;
+				mode = 1;
+				gamePath = selectedSeedPath + sizeof("sdmc:") - 1;
+			}
 		} else if (randomizerPage == RANDOMIZER_OPTIONS) {
 			if ((pressed & KEY_B) || ((pressed & KEY_TOUCH) && _randomizerHit(&optionsBackButton, touch))) {
 				randomizerPage = RANDOMIZER_CLOSED;
+			} else if ((pressed & KEY_A) || ((pressed & KEY_TOUCH) && _randomizerHit(&playButton, touch))) {
+				randomizerError[0] = 0;
+				randomizerSaved = false;
+				xtremeSeedsOpen(&seedList, XTREME_SEED_DIRECTORY);
+				randomizerPage = RANDOMIZER_SEEDS;
 			} else if (pressed & KEY_TOUCH) {
 				if (touch.px >= 14 && touch.px < 306 && touch.py >= 30 && touch.py < 142 &&
 					(touch.py - 30) % 16 < 15) {
@@ -2206,11 +2269,6 @@ int main() {
 					generationStarted = osGetTime();
 					generationEntropy = svcGetSystemTick() ^ (generationStarted << 19);
 					generationPhase = GENERATION_PREPARE;
-				} else if (_randomizerHit(&playButton, touch)) {
-					randomizerError[0] = 0;
-					randomizerSaved = false;
-					mode = 1;
-					gamePath = recentRandomizer[0] ? recentRandomizer : xtremePaths[1];
 				}
 			}
 		} else if (pressed & KEY_B) {
@@ -2227,11 +2285,6 @@ int main() {
 		if (mode >= 0) {
 			if (!gamePath) gamePath = xtremePaths[mode];
 			struct VFile* rom = VFileOpen(gamePath, O_RDONLY);
-			if (!rom && mode == 1 && gamePath == recentRandomizer) {
-				recentRandomizer[0] = 0;
-				gamePath = xtremePaths[1];
-				rom = VFileOpen(gamePath, O_RDONLY);
-			}
 			if (rom) {
 				rom->close(rom);
 				missingRom = NULL;
@@ -2246,10 +2299,23 @@ int main() {
 				xtremePaused = false;
 				captureStatus[0] = 0;
 				_stopSelectorMusic();
+				seedToMark = selectedSeed ? gamePath : NULL;
+				seedMarkFailed = false;
 				mGUIRun(&runner, gamePath);
+				if (selectedSeed) {
+					const bool loaded = !seedToMark;
+					seedToMark = NULL;
+					xtremeSeedsOpen(&seedList, XTREME_SEED_DIRECTORY);
+					if (!loaded) seedList.status = "No se pudo abrir la ROM.";
+					else if (seedMarkFailed) seedList.status = "No se pudo guardar la ultima jugada.";
+				}
 				_saveCheckpoints();
 				xtremeMode = -1;
 				continue;
+			}
+			if (selectedSeed) {
+				xtremeSeedsOpen(&seedList, XTREME_SEED_DIRECTORY);
+				seedList.status = "No se pudo abrir la ROM.";
 			}
 			missingRom = gamePath;
 			if (mode == 1) snprintf(randomizerError, sizeof(randomizerError), "Genera una semilla o copia randomizer.gbc");
@@ -2265,6 +2331,8 @@ int main() {
 			_drawRandomizerLoading(font);
 		} else if (randomizerPage == RANDOMIZER_OPTIONS) {
 			_drawRandomizerOptions(font);
+		} else if (randomizerPage == RANDOMIZER_SEEDS) {
+			_drawSeedList(font);
 		} else if (randomizerPage == RANDOMIZER_PALETTE) {
 			_drawRandomizerPalette(font);
 		} else if (randomizerPage == RANDOMIZER_CUSTOM_GEAR) {
@@ -2281,6 +2349,7 @@ int main() {
 		threadFree(randomizerThread);
 	}
 	_clearRandomizerResult();
+	xtremeSeedsClose(&seedList);
 	mGUIDeinit(&runner);
 
 	_cleanup();

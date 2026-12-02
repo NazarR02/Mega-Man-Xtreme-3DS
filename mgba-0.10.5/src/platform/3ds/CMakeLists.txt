@@ -99,7 +99,7 @@ add_library(xtreme-quickjs STATIC
 target_compile_definitions(xtreme-quickjs PRIVATE _GNU_SOURCE CONFIG_VERSION="2025-09-13")
 target_compile_options(xtreme-quickjs PRIVATE -Wno-error=incompatible-pointer-types -fno-strict-aliasing)
 target_include_directories(xtreme-quickjs PUBLIC "${QUICKJS_DIR}")
-add_executable(${BINARY_NAME}.elf ${GUI_SRC} main.c xtreme-selector-audio.c xtreme-randomizer.c "${randomizer_data}")
+add_executable(${BINARY_NAME}.elf ${GUI_SRC} main.c xtreme-selector-audio.c xtreme-randomizer.c xtreme-seeds.c "${randomizer_data}")
 set_target_properties(${BINARY_NAME}.elf PROPERTIES COMPILE_DEFINITIONS "${OS_DEFINES};${FEATURE_DEFINES};${FUNCTION_DEFINES}")
 target_link_libraries(${BINARY_NAME}.elf ${BINARY_NAME} xtreme-quickjs ${M_LIBRARY} ${OS_LIB})
 

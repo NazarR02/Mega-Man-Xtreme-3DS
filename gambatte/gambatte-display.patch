@@ -1,0 +1,91 @@
+--- a/libgambatte/include/gambatte.h
++++ b/libgambatte/include/gambatte.h
+@@ -138,6 +138,8 @@
+    void clearCheats();
+    
+ #ifdef __LIBRETRO__
++   void setWeaponGraphics(const unsigned char* colors, const unsigned char* tiles,
++       unsigned size, const unsigned char* projectileColors);
+    void *vram_ptr() const;
+    void *rambank0_ptr() const;
+    void *rambank1_ptr() const;
+--- a/libgambatte/src/gambatte.cpp
++++ b/libgambatte/src/gambatte.cpp
+@@ -222,6 +222,11 @@
+  return p_->cpu.bankedram_ptr();
+ }
+ 
++void GB::setWeaponGraphics(const unsigned char* colors, const unsigned char* tiles,
++       unsigned size, const unsigned char* projectileColors) {
++   p_->cpu.mem_.display_setWeaponGraphics(colors, tiles, size, projectileColors);
++}
++
+ void *GB::rombank0_ptr() const {
+  return p_->cpu.rombank0_ptr();
+ }
+--- a/libgambatte/src/gambatte-memory.h
++++ b/libgambatte/src/gambatte-memory.h
+@@ -53,6 +53,8 @@
+    void display_setDarkFilterLevel(unsigned darkFilterLevel) { lcd_.setDarkFilterLevel(darkFilterLevel); }
+    video_pixel_t display_gbcToRgb32(const unsigned bgr15) { return lcd_.gbcToRgb32(bgr15); }
+    void clearCheats() { cart_.clearCheats(); interrupter_.clearCheats(); }
++   void display_setWeaponGraphics(const unsigned char* colors, const unsigned char* tiles,
++       unsigned size, const unsigned char* projectileColors);
+    void *vram_ptr() const { return cart_.vramdata(); }
+    void *rambank0_ptr() const { return cart_.wramdata(0); }
+    void *rambank1_ptr() const { return cart_.wramdata(0) + 0x1000; }
+--- a/libgambatte/src/gambatte-memory.cpp
++++ b/libgambatte/src/gambatte-memory.cpp
+@@ -25,6 +25,18 @@
+ #include <cstring>
+ 
+ namespace gambatte {
++
++#ifdef __LIBRETRO__
++void Memory::display_setWeaponGraphics(const unsigned char* colors, const unsigned char* tiles,
++       unsigned size, const unsigned char* projectileColors) {
++   lcd_.setObjPalette(0, colors);
++   if (size && size <= 512) {
++      // The live projectile sprites use tile BC in VRAM bank 0 and OBJ palette 1.
++      std::memcpy(cart_.vramdata() + 0x0BC0, tiles, size);
++      lcd_.setObjPalette(1, projectileColors);
++   }
++}
++#endif
+ 
+ Memory::Memory(Interrupter const &interrupter) :
+ #ifdef HAVE_NETWORK
+--- a/libgambatte/src/video.h
++++ b/libgambatte/src/video.h
+@@ -92,6 +92,16 @@
+          }
+       }
+ 
++      // Frontend override between frames. Keep palette RAM and decoded OBJ colors in sync.
++      void setObjPalette(unsigned palette, const unsigned char* colors) {
++         if (!ppu_.cgb() || palette >= 2) return;
++         for (unsigned i = 0; i < 8; ++i) {
++            unsigned index = palette * 8 + i;
++            doCgbColorChange(objpData_, ppu_.spPalette(), index, colors[i]);
++            doCgbColorChange(dmgColorsGBC_ + 8, dmgColorsRgb32_ + 4, index, colors[i]);
++         }
++      }
++
+       unsigned cgbBgColorRead(const unsigned index, const unsigned long cycleCounter) {
+          return (ppu_.cgb() & cgbpAccessible(cycleCounter)) ? bgpData_[index] : 0xFF;
+       }
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -53,6 +53,12 @@
+ static retro_environment_t environ_cb;
+ static gambatte::video_pixel_t* video_buf;
+ static gambatte::GB gb;
++
++extern "C" void xtreme_gambatte_set_weapon_graphics(const unsigned char* colors,
++      const unsigned char* tiles, size_t size, const unsigned char* projectileColors)
++{
++   gb.setWeaponGraphics(colors, tiles, size, projectileColors);
++}
+ 
+ static bool libretro_supports_option_categories = false;
+ static bool libretro_supports_bitmasks          = false;
