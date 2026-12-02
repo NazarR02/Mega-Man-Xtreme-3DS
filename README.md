@@ -1,76 +1,69 @@
 # Mega Man Xtreme DS
 
-Aplicación homebrew para Nintendo 3DS y 2DS basada en mGBA. La pantalla
-superior muestra el juego y la pantalla táctil permite cambiar de arma,
-usar Sub-Tanks, consultar la armadura y activar habilidades de Zero.
-En Randomizer también muestra las llaves obtenidas.
+Juega Mega Man Xtreme en Nintendo 3DS y 2DS. Usa la pantalla táctil para
+cambiar de arma, usar Sub-Tanks, consultar la armadura y activar habilidades
+de Zero. En Randomizer también puedes consultar las llaves obtenidas.
 
-## Edición con Gambatte para Old 3DS y Old 2DS
+## Descarga los CIA
 
-Descarga los paquetes `MegaManXtremeDS-Old2DS-Gambatte` de la
-[release de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/gambatte-v0.1.0).
-El `.3dsx` se abre desde Homebrew Launcher y el `.cia` se instala en el menú
-HOME. El CIA de Gambatte puede coexistir con el de mGBA.
+Escanea el QR de la edición que quieras instalar o abre el enlace de descarga.
 
-Gambatte incluye el menú táctil de armas, Sub-Tanks, armadura y Zero, el
-retorno a checkpoints y el generador y selector de semillas. Consulta la
-[guía de Gambatte](gambatte/README.md) para compilarlo desde las fuentes.
+| mGBA · versión estable | Gambatte · Old 3DS y Old 2DS |
+| :---: | :---: |
+| ![QR de descarga del CIA de mGBA](empaquetado/qr-mgba-cia.png) | ![QR de descarga del CIA de Gambatte](empaquetado/qr-gambatte-cia.png) |
+| [Descargar CIA de mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/MegaManXtremeDS.cia) | [Descargar CIA de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/gambatte-v0.1.0/MegaManXtremeDS-Old2DS-Gambatte.cia) |
+
+Puedes instalar ambos CIA en la misma consola. Para abrir el juego desde
+Homebrew Launcher, descarga el `.3dsx` de [mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest)
+o de [Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/gambatte-v0.1.0)
+y cópialo a una carpeta dentro de `/3ds/` en la SD.
 
 ## Instalación
 
-1. Descarga `MegaManXtremeDS.3dsx` de GitHub Releases y cópialo a una
-   carpeta dentro de `/3ds/` en la SD. Si usas el menú HOME, puedes
-   instalar `MegaManXtremeDS.cia` en una consola compatible con homebrew.
-2. Coloca tu ROM limpia de Mega Man Xtreme (USA, Europe) para Game Boy
-   Color con CRC32 `3A4D94D5` en `/3ds/xtreme-emulator/vanilla.gbc`.
-3. Abre la aplicación. Para el audio, usa el componente DSP que suministra
-   Homebrew Launcher o el archivo `/3ds/dspfirm.cdc` de tu consola.
+1. Instala el `.cia` para abrir el juego desde el menú HOME o inicia el `.3dsx`
+   desde Homebrew Launcher.
+2. Coloca tu ROM limpia de Mega Man Xtreme (USA, Europe) para Game Boy Color
+   con CRC32 `3A4D94D5` en `/3ds/xtreme-emulator/vanilla.gbc`.
+3. Descarga el [parche obligatorio `Recarga-al-morir.bps`](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/Recarga-al-morir.bps).
+   Aplícalo a una copia de la ROM para recargar las armas y los Sub-Tanks al
+   perder una vida en Vanilla. Para jugar Vanilla, coloca la copia parcheada
+   en `/3ds/xtreme-emulator/vanilla.gbc`. Usa la ROM limpia en esa misma ruta
+   cuando vayas a generar semillas.
+4. Para el audio, usa el componente DSP que suministra Homebrew Launcher
+   o el archivo `/3ds/dspfirm.cdc` de tu consola.
 
-Ambos formatos usan la misma carpeta de datos. La descarga se distribuye
-sin la ROM. El selector extrae el tema de Zero de tu ROM en el primer uso
-y lo guarda en la SD para las siguientes sesiones.
-
-Descarga también el [parche obligatorio `Recarga-al-morir.bps`](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/v0.1.0/Recarga-al-morir.bps)
-desde GitHub Releases. Aplícalo a una copia de la ROM compatible para
-recargar armas y Sub-Tanks al perder una vida en Vanilla. Conserva la ROM
-limpia para generar semillas del Randomizer.
+Las dos ediciones usan la misma carpeta de datos. La edición con mGBA
+extrae el tema de Zero de tu ROM en el primer uso y lo guarda en la SD.
 
 ## Jugar
 
-- **Vanilla** abre la ROM limpia.
-- **Randomizer** permite configurar objetos, jefes, progresión, equipo inicial
-  y paletas. **Generar** escribe la ROM y la semilla MXT2 en la SD. Cuando
-  aparezca **ROM generada**, toca **Jugar** para abrir la lista de semillas.
-  La lista marca la última jugada y ofrece una confirmación para borrar la
-  semilla junto con su partida y checkpoints.
-- **Select** pausa o reanuda la emulación. **X** vuelve al selector.
-- El botón de **checkpoints** permite regresar a un punto visitado sin
-  consumir una vida. El historial se conserva por ROM.
+- **Vanilla** abre la ROM de `vanilla.gbc`.
+- En **Randomizer**, configura los objetos, jefes, progresión, equipo inicial
+  y paletas. Toca **Generar** para guardar la ROM y la semilla MXT2 en la SD.
+  Cuando aparezca **ROM generada**, toca **Jugar** y selecciona una semilla.
+  La lista marca la última que jugaste. Si confirmas **Borrar**, también se
+  elimina la partida y el historial de checkpoints de esa semilla.
+- Pulsa **Select** para pausar o reanudar. Pulsa **X** para volver al selector.
+- Usa el botón de **checkpoints** para regresar a un punto visitado sin
+  perder una vida. Cada ROM conserva su historial.
 - El guardado normal usa archivos `.sav`. Los estados rápidos están
   desactivados.
 
-## Autoría y créditos
+## Documentación y licencias
 
-Los gráficos de la interfaz están hechos a mano. El sistema de control
-táctil se apoya en las modificaciones del juego que **NazarR02** realizó
-personalmente para **Mega Man Xtreme Randomizer**. En la edición con mGBA,
-la IA se utilizó únicamente como apoyo para modificar y compilar ese núcleo.
+Consulta la [documentación técnica](docs.md) para ver cómo funcionan las
+funciones del juego o la [guía de Gambatte](gambatte/README.md) para compilar
+la edición de Old 3DS y Old 2DS desde las fuentes.
 
-El código de [mGBA 0.10.5](mgba-0.10.5/LICENSE) conserva la licencia MPL 2.0.
-[QuickJS](quickjs-2025-09-13/LICENSE) y
-[Mega Man Xtreme Randomizer](randomizer/LICENSE) conservan sus licencias MIT.
-
-La [documentación técnica](docs.md) describe los cambios en mGBA. La
-[guía de compilación y publicación](PUBLICACION.md) incluye las dependencias
-y el empaquetado.
-
+- [mGBA 0.10.5](mgba-0.10.5/LICENSE) · MPL 2.0
+- [Gambatte](gambatte/vendor/gambatte/COPYING) · GNU GPL v2
+- [QuickJS](quickjs-2025-09-13/LICENSE) y [Mega Man Xtreme Randomizer](randomizer/LICENSE) · MIT
 
 ## Aviso sobre los gráficos
 
-Los sprites recreados para la interfaz se dibujaron a mano tomando como
-referencia elementos de Mega Man Xtreme, sin extraer esos sprites de la
-ROM. El [inventario de recursos](docs.md#recursos-para-revisar-antes-de-publicar)
-documenta por separado los gráficos procedentes de otros materiales.
+Los sprites de la interfaz son recreaciones de elementos de Mega Man Xtreme
+independientes de los recursos de la ROM. Consulta los
+[recursos de la aplicación](docs.md#recursos-de-la-aplicación).
 
 Mega Man Xtreme 3DS es un proyecto de fans independiente. Mega Man,
 sus personajes y los diseños originales pertenecen a sus respectivos
