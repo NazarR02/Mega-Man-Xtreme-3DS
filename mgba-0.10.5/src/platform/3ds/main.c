@@ -13,6 +13,7 @@
 #endif
 #ifdef M_CORE_GB
 #include <mgba/internal/gb/gb.h>
+#include <mgba/internal/sm83/sm83.h>
 #endif
 #include "feature/gui/gui-runner.h"
 #include <mgba-util/gui.h>
@@ -41,9 +42,12 @@
 #include "xtreme-controls.h"
 #include "xtreme-palette-preview.h"
 #include "xtreme-refill-patch.h"
+#include "xtreme-slots.h"
+#include "xtreme-stage-log.h"
 #include "xtreme_bar.h"
 #include "xtreme_keys_button.h"
 #include "xtreme_checkpoints_button.h"
+#include "xtreme_stage_log_button.h"
 #include "xtreme_sigma_logo.h"
 #include "xtreme_weapon_icons.h"
 #include "xtreme_tanks.h"
@@ -116,9 +120,14 @@ static struct mAVStream stream;
 static int16_t* audioLeft = 0;
 static C3D_Tex outputTexture[2];
 enum InventoryPage { PAGE_WEAPONS, PAGE_ARMOR, PAGE_CONFIG, PAGE_ZERO, PAGE_KEYS, PAGE_CHECKPOINTS };
+extern uint8_t xtremeGbPickupEvents[8];
+static struct XtremeStageLog stageLog;
+static struct XtremeLogRow stageLogRows[4];
+static unsigned selectedStage = XTREME_NO_STAGE_LOG, stageLogCount;
+static bool stageLogOpen;
 enum MenuTexture {
 	MENU_BACKGROUND, MENU_LAUNCH_HEADER, MENU_LAUNCH_LOGO, MENU_RUNNING_X, MENU_WEAPONS, MENU_ARMOR, MENU_NORMAL, MENU_SIMPLE,
-	MENU_BAR, MENU_KEYS_BUTTON, MENU_CHECKPOINTS_BUTTON, MENU_SIGMA_LOGO, MENU_ZERO_ICONS, MENU_WEAPON_ICONS, MENU_TANKS,
+	MENU_BAR, MENU_KEYS_BUTTON, MENU_CHECKPOINTS_BUTTON, MENU_STAGE_LOG_BUTTON, MENU_SIGMA_LOGO, MENU_ZERO_ICONS, MENU_WEAPON_ICONS, MENU_TANKS,
 	MENU_HELMET, MENU_BODY, MENU_ARMS, MENU_BOOTS,
 	MENU_TEXTURE_COUNT
 };
@@ -130,6 +139,9 @@ static const uint8_t checkpointCounts[] = { 5, 5, 6, 5, 6, 6, 5, 5, 6, 5, 29, 29
 static uint32_t visitedCheckpoints[sizeof(checkpointCounts)];
 static uint32_t savedCheckpoints[sizeof(checkpointCounts)];
 static char checkpointPath[96];
+static struct XtremeSlots checkpointSlots;
+static unsigned checkpointSlot;
+static uint32_t checkpointRomCrc;
 static unsigned checkpointStage, checkpointCount, currentCheckpoint;
 static struct {
 	unsigned armor, weapon, zeroSkills, zeroEnergy, bossKeys, sigmaKeys;
@@ -598,10 +610,12 @@ static void _useZeroSkill(struct mCore* core, unsigned slot) {
 	_gameWrite(core, ZERO_ACTIVE, 0xFF);
 }
 
-static void _loadCheckpoints(struct mCore* core) {
-	const struct GB* gb = core->board;
-	snprintf(checkpointPath, sizeof(checkpointPath),
-		"sdmc:/3ds/xtreme-emulator/checkpoints-%08lX.bin", (unsigned long) gb->romCrc32);
+static void _checkpointPath(char* path, size_t size, uint32_t crc, unsigned slot) {
+	snprintf(path, size, "sdmc:/3ds/xtreme-emulator/checkpoints-%08lX-slot%u.bin",
+		(unsigned long) crc, slot + 1);
+}
+
+static void _loadCheckpoints(void) {
 	FILE* file = fopen(checkpointPath, "rb");
 	if (!file) return;
 
@@ -642,6 +656,38 @@ static void _saveCheckpoints(void) {
 }
 
 static void _trackCheckpoints(struct mCore* core) {
+	const struct GB* gb = core->board;
+	const struct XtremeSlotUpdate update = xtremeSlotsUpdate(&checkpointSlots, gb->memory.sram,
+		gb->sramSize, _gameRead(core, 0xCFA1), _gameRead(core, 0xCAE4));
+	for (unsigned slot = 0; slot < XTREME_SAVE_SLOTS; ++slot) {
+		if (!(update.erased & (1u << slot))) continue;
+		char path[sizeof(checkpointPath) + sizeof(".items")];
+		_checkpointPath(path, sizeof(path), checkpointRomCrc, slot);
+		remove(path);
+		strcat(path, ".items");
+		remove(path);
+	}
+	if (checkpointSlot != checkpointSlots.active) {
+		_saveCheckpoints();
+		uint32_t unsaved[sizeof(visitedCheckpoints) / sizeof(*visitedCheckpoints)];
+		memcpy(unsaved, visitedCheckpoints, sizeof(unsaved));
+		checkpointSlot = checkpointSlots.active;
+		memset(visitedCheckpoints, 0, sizeof(visitedCheckpoints));
+		memset(savedCheckpoints, 0, sizeof(savedCheckpoints));
+		checkpointPath[0] = '\0';
+		if (checkpointSlot < XTREME_SAVE_SLOTS) {
+			_checkpointPath(checkpointPath, sizeof(checkpointPath), checkpointRomCrc, checkpointSlot);
+			if (!update.transfer) _loadCheckpoints();
+			if (update.transfer) {
+				for (unsigned i = 0; i < sizeof(checkpointCounts); ++i) visitedCheckpoints[i] |= unsaved[i];
+				_saveCheckpoints();
+			}
+		}
+		if (xtremeMode == 1) xtremeLogSlot(&stageLog, checkpointPath, update.transfer);
+	} else if (_gameRead(core, 0xCFA1) != 0x0A) {
+		memset(visitedCheckpoints, 0, sizeof(visitedCheckpoints));
+		memset(stageLog.obtained, 0, sizeof(stageLog.obtained));
+	}
 	checkpointStage = _gameRead(core, STAGE_ID);
 	currentCheckpoint = _gameRead(core, STAGE_CHECKPOINT);
 	checkpointCount = 0;
@@ -650,7 +696,6 @@ static void _trackCheckpoints(struct mCore* core) {
 		currentCheckpoint >= checkpointCounts[checkpointStage]) return;
 
 	checkpointCount = checkpointCounts[checkpointStage];
-	if (!checkpointPath[0]) _loadCheckpoints(core);
 	const uint32_t bit = UINT32_C(1) << currentCheckpoint;
 	if (!(visitedCheckpoints[checkpointStage] & bit)) {
 		visitedCheckpoints[checkpointStage] |= bit;
@@ -837,7 +882,16 @@ static void _drawCheckpointPage(struct GUIFont* font) {
 static void _inventoryPanel(struct GUIFont* font) {
 	_guiPrepare();
 	_drawMenuTexture(MENU_BACKGROUND, 0);
-	switch (inventoryPage) {
+	const bool stageLogAvailable = xtremeMode == 1 && selectedStage < XTREME_STAGE_LOG_COUNT;
+	if (stageLogAvailable && stageLogOpen) {
+		_drawMenuTexture(MENU_LAUNCH_HEADER, 0);
+		ctrFlushBatch();
+		GUIFontPrint(font, 160, 35, GUI_ALIGN_HCENTER, 0xFF382011, xtremeStageNames[selectedStage]);
+		for (unsigned i = 0; i < stageLogCount; ++i) {
+			GUIFontPrint(font, 16, 58 + i * 31, GUI_ALIGN_LEFT, 0xFF382011, stageLogRows[i].location);
+			GUIFontPrint(font, 26, 72 + i * 31, GUI_ALIGN_LEFT, 0xFF382011, stageLogRows[i].reward);
+		}
+	} else switch (inventoryPage) {
 	case PAGE_WEAPONS: _drawWeapons(); break;
 	case PAGE_ARMOR: _drawArmor(); break;
 	case PAGE_CONFIG:
@@ -868,10 +922,13 @@ static void _inventoryPanel(struct GUIFont* font) {
 		[PAGE_ZERO] = 161, [PAGE_KEYS] = 208, [PAGE_CHECKPOINTS] = 256
 	};
 	if (xtremeMode == 1) _drawMenuRegion(MENU_KEYS_BUTTON, 0, 0, 30, 27, buttonX[PAGE_KEYS], buttonY);
-	if (checkpointCount || inventoryPage == PAGE_CHECKPOINTS) {
+	if (stageLogAvailable) {
+		_drawMenuRegion(MENU_STAGE_LOG_BUTTON, 0, 0, 30, 27, buttonX[PAGE_CHECKPOINTS], buttonY);
+	} else if (checkpointCount || inventoryPage == PAGE_CHECKPOINTS) {
 		_drawMenuRegion(MENU_CHECKPOINTS_BUTTON, 0, 0, 30, 27, buttonX[PAGE_CHECKPOINTS], buttonY);
 	}
-	_menuSelection(buttonX[inventoryPage] - 2, buttonY - 2, 34, 31, 2);
+	const enum InventoryPage activeTab = stageLogOpen ? PAGE_CHECKPOINTS : inventoryPage;
+	_menuSelection(buttonX[activeTab] - 2, buttonY - 2, 34, 31, 2);
 	_guiFinish();
 }
 
@@ -890,6 +947,8 @@ static void _resetCamera(struct m3DSImageSource* imageSource) {
 }
 
 static void _setup(struct mGUIRunner* runner) {
+	if (runner->core->platform(runner->core) == mPLATFORM_GB)
+		checkpointRomCrc = ((const struct GB*) runner->core->board)->romCrc32;
 	if (xtremeMode == 0 && runner->core->platform(runner->core) == mPLATFORM_GB) {
 		struct GB* gb = runner->core->board;
 		xtremeApplyRefillPatch(XTREME_SEED_DIRECTORY XTREME_REFILL_PATCH_NAME,
@@ -1295,7 +1354,23 @@ static bool _running(struct mGUIRunner* runner) {
 	if (xtreme) {
 		_readInventory(core);
 		_trackCheckpoints(core);
+		struct GB* gb = core->board;
+		if (xtremeMode == 1) {
+			for (unsigned i = 0; i < XTREME_STAGE_LOG_COUNT; ++i)
+				stageLog.obtained[i] |= xtremeGbPickupEvents[i];
+			xtremeLogFlush(&stageLog);
+			memset(xtremeGbPickupEvents, 0, sizeof(xtremeGbPickupEvents));
+		}
+		const unsigned previousStage = selectedStage;
+		selectedStage = xtremeSelectedStage(gb->memory.wram, gb->cpu->sp,
+			_gameRead(core, 0xFFB2), _gameRead(core, 0xFFB1));
+		if (previousStage != XTREME_NO_STAGE_LOG && selectedStage == XTREME_NO_STAGE_LOG) {
+			inventoryPage = PAGE_WEAPONS;
+		}
 	}
+	const bool stageLogAvailable = xtremeMode == 1 && selectedStage < XTREME_STAGE_LOG_COUNT;
+	if (!stageLogAvailable) stageLogOpen = false;
+	if (stageLogAvailable && inventoryPage == PAGE_CHECKPOINTS) inventoryPage = PAGE_WEAPONS;
 	if (!inventory.zeroSkills && inventoryPage == PAGE_ZERO) inventoryPage = PAGE_WEAPONS;
 	if (pressed & KEY_TOUCH) {
 		touchPosition touch;
@@ -1303,44 +1378,60 @@ static bool _running(struct mGUIRunner* runner) {
 		if (touch.py >= 196 && touch.py < 240) {
 			if (touch.px >= 8 && touch.px < 200) {
 				enum InventoryPage page = (touch.px - 8) / 48;
-				if (page != PAGE_ZERO || inventory.zeroSkills) inventoryPage = page;
+				if (page != PAGE_ZERO || inventory.zeroSkills) {
+					inventoryPage = page;
+					stageLogOpen = false;
+				}
 			} else if (touch.px >= 200 && touch.px < 248 && xtremeMode == 1) {
 				inventoryPage = PAGE_KEYS;
-			} else if (touch.px >= 248 && touch.px < 296 && checkpointCount) {
-				inventoryPage = PAGE_CHECKPOINTS;
+				stageLogOpen = false;
+			} else if (touch.px >= 248 && touch.px < 296) {
+				if (stageLogAvailable) {
+					stageLogOpen = !stageLogOpen;
+					if (!stageLogOpen) inventoryPage = PAGE_WEAPONS;
+				} else if (checkpointCount) {
+					inventoryPage = PAGE_CHECKPOINTS;
+				}
 			}
-		} else if (xtreme && inventoryPage == PAGE_CHECKPOINTS &&
-			touch.px >= CHECKPOINT_LEFT && touch.px < CHECKPOINT_LEFT + CHECKPOINT_WIDTH &&
-			touch.py >= CHECKPOINT_Y - 16 && touch.py < CHECKPOINT_Y + 16) {
-			_visitCheckpoint(core, (touch.px - CHECKPOINT_LEFT) * checkpointCount / CHECKPOINT_WIDTH);
-		} else if (xtreme && inventoryPage == PAGE_CONFIG && touch.py >= 42 && touch.py < 78 &&
-			((touch.px >= 72 && touch.px < 108) || (touch.px >= 213 && touch.px < 249))) {
-			_gameWrite(core, CONTROL_MODE, !inventory.simple);
-		} else if (xtreme && (inventoryPage == PAGE_WEAPONS || inventoryPage == PAGE_ZERO) &&
-			touch.px >= 205 && touch.py >= 149 && touch.py < 183) {
-			_escapeStage(core);
-		} else if (xtreme && inventoryPage == PAGE_ZERO) {
-			for (unsigned slot = 0; slot < 4; ++slot) {
-				const unsigned x = 32 + (slot % 2) * 48;
-				const unsigned y = 34 + (slot / 2) * 44;
-				if (touch.px >= x && touch.px < x + 32 && touch.py >= y && touch.py < y + 32)
-					_useZeroSkill(core, slot);
-			}
-		} else if (xtreme && inventoryPage == PAGE_WEAPONS) {
-			for (unsigned i = 0; i < 9; ++i) {
-				const unsigned x = WEAPON_X + (i % 3) * WEAPON_COLUMN_STEP;
-				const unsigned y = WEAPON_Y + (i / 3) * WEAPON_ROW_STEP;
-				if (touch.px >= x && touch.px < x + INVENTORY_ICON_SIZE &&
-					touch.py >= y && touch.py < y + INVENTORY_ICON_SIZE)
-					_equipWeapon(core, i);
-			}
-			for (unsigned i = 0; i < 4; ++i) {
-				const unsigned x = 210 + (i % 2) * 55;
-				const unsigned y = 21 + (i / 2) * 50;
-				if (touch.px >= x && touch.px < x + 32 && touch.py >= y && touch.py < y + 32)
-					_useTank(core, i);
+		} else if (xtreme && !stageLogAvailable) {
+			if (inventoryPage == PAGE_CHECKPOINTS &&
+				touch.px >= CHECKPOINT_LEFT && touch.px < CHECKPOINT_LEFT + CHECKPOINT_WIDTH &&
+				touch.py >= CHECKPOINT_Y - 16 && touch.py < CHECKPOINT_Y + 16) {
+				_visitCheckpoint(core, (touch.px - CHECKPOINT_LEFT) * checkpointCount / CHECKPOINT_WIDTH);
+			} else if (inventoryPage == PAGE_CONFIG && touch.py >= 42 && touch.py < 78 &&
+				((touch.px >= 72 && touch.px < 108) || (touch.px >= 213 && touch.px < 249))) {
+				_gameWrite(core, CONTROL_MODE, !inventory.simple);
+			} else if ((inventoryPage == PAGE_WEAPONS || inventoryPage == PAGE_ZERO) &&
+				touch.px >= 205 && touch.py >= 149 && touch.py < 183) {
+				_escapeStage(core);
+			} else if (inventoryPage == PAGE_ZERO) {
+				for (unsigned slot = 0; slot < 4; ++slot) {
+					const unsigned x = 32 + (slot % 2) * 48;
+					const unsigned y = 34 + (slot / 2) * 44;
+					if (touch.px >= x && touch.px < x + 32 && touch.py >= y && touch.py < y + 32)
+						_useZeroSkill(core, slot);
+				}
+			} else if (inventoryPage == PAGE_WEAPONS) {
+				for (unsigned i = 0; i < 9; ++i) {
+					const unsigned x = WEAPON_X + (i % 3) * WEAPON_COLUMN_STEP;
+					const unsigned y = WEAPON_Y + (i / 3) * WEAPON_ROW_STEP;
+					if (touch.px >= x && touch.px < x + INVENTORY_ICON_SIZE &&
+						touch.py >= y && touch.py < y + INVENTORY_ICON_SIZE)
+						_equipWeapon(core, i);
+				}
+				for (unsigned i = 0; i < 4; ++i) {
+					const unsigned x = 210 + (i % 2) * 55;
+					const unsigned y = 21 + (i / 2) * 50;
+					if (touch.px >= x && touch.px < x + 32 && touch.py >= y && touch.py < y + 32)
+						_useTank(core, i);
+				}
 			}
 		}
+	}
+	if (xtreme && stageLogOpen) {
+		const struct GB* gb = core->board;
+		stageLogCount = xtremeLogRows(stageLogRows, selectedStage, gb->memory.wram,
+			(const uint8_t*) gb->memory.rom, gb->memory.romSize, stageLog.obtained[selectedStage]);
 	}
 	if ((pressed & KEY_Y) && !(xtreme && (hidKeysHeld() & KEY_L))) _captureGameFrame(runner);
 	if (xtreme && (pressed & (KEY_TOUCH | KEY_Y))) _readInventory(core);
@@ -2091,6 +2182,7 @@ int main() {
 		{ xtreme_bar, xtreme_bar_size },
 		{ xtreme_keys_button, xtreme_keys_button_size },
 		{ xtreme_checkpoints_button, xtreme_checkpoints_button_size },
+		{ xtreme_stage_log_button, xtreme_stage_log_button_size },
 		{ xtreme_sigma_logo, xtreme_sigma_logo_size },
 		{ xtreme_zero_icons, xtreme_zero_icons_size },
 		{ xtreme_weapon_icons, xtreme_weapon_icons_size },
@@ -2333,6 +2425,12 @@ int main() {
 				memset(visitedCheckpoints, 0, sizeof(visitedCheckpoints));
 				memset(savedCheckpoints, 0, sizeof(savedCheckpoints));
 				checkpointPath[0] = '\0';
+				checkpointSlots = (struct XtremeSlots) { .active = XTREME_NO_SLOT };
+				checkpointSlot = XTREME_NO_SLOT;
+				memset(&stageLog, 0, sizeof(stageLog));
+				memset(xtremeGbPickupEvents, 0, sizeof(xtremeGbPickupEvents));
+				selectedStage = XTREME_NO_STAGE_LOG;
+				stageLogOpen = false;
 				checkpointCount = 0;
 				inventoryDigitsReady = false;
 				xtremePaused = false;
@@ -2349,6 +2447,7 @@ int main() {
 					else if (seedMarkFailed) seedList.status = "No se pudo guardar la ultima jugada.";
 				}
 				_saveCheckpoints();
+				xtremeLogFlush(&stageLog);
 				xtremeMode = -1;
 				continue;
 			}

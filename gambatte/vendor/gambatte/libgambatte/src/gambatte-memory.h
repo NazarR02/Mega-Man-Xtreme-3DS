@@ -27,6 +27,9 @@
 #include "video.h"
 
 namespace gambatte {
+#ifdef _3DS
+extern unsigned char xtremePickupEvents[8];
+#endif
 
 class InputGetter;
 #ifdef HAVE_NETWORK
@@ -62,6 +65,10 @@ public:
    void *rombank1_ptr() const { return cart_.romdata(0) + 0x4000; }
    void *zeropage_ptr() const { return (void*)(ioamhram_ + 0x0180); }
    void *oamram_ptr() const { return (void*)ioamhram_; }
+   bool xtremeRomBank(unsigned bank) const {
+      const unsigned char* mapped = cart_.rmem(4);
+      return mapped && mapped + 0x4000 == cart_.romdata(0) + bank * 0x4000;
+   }
 #else
    void loadSavedata() { cart_.loadSavedata(); }
    void saveSavedata() { cart_.saveSavedata(); }
@@ -116,6 +123,17 @@ public:
 	}
 
 	void write(unsigned p, unsigned data, unsigned long cc) {
+#if defined(_3DS) && defined(__LIBRETRO__)
+		if (p == 0xD3F1 && cart_.wmem(0xD) && cart_.wmem(0xD) + 0xD000 == cart_.wramdata(0) + 0x1000) {
+			const unsigned stage = cart_.wramdata(0)[0x135F];
+			if (stage < 8) {
+				if ((data == 0x1A || data == 0x1B) && xtremeRomBank(0x1E))
+					xtremePickupEvents[stage] |= 1u << (data - 0x1A);
+				else if (data == 0x1C && xtremeRomBank(0x37)) xtremePickupEvents[stage] |= 4;
+				else if (data == 0x1E && xtremeRomBank(0x1C)) xtremePickupEvents[stage] |= 8;
+			}
+		}
+#endif
 		if (cart_.wmem(p >> 12)) {
 			cart_.wmem(p >> 12)[p] = data;
 		} else

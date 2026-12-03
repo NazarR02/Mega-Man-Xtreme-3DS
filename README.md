@@ -42,7 +42,12 @@ extrae el tema de Zero de tu ROM en el primer uso y lo guarda en la SD.
   Toca **Generar** para guardar la ROM y la semilla MXT2 en la SD.
   Cuando aparezca **ROM generada**, toca **Jugar** y selecciona una semilla.
   La lista marca la última que jugaste. Si confirmas **Borrar**, también se
-  elimina la partida y el historial de checkpoints de esa semilla.
+  elimina la partida y el historial de checkpoints y objetos de esa semilla.
+- En Randomizer, resalta una fase en el selector del juego y toca el icono de lista
+  en el espacio de checkpoints de la barra inferior.
+  El registro muestra las recompensas recogidas y marca con **?** las que faltan.
+- Los checkpoints visitados se guardan por ranura de partida. Si empiezas una
+  partida nueva, se conservan durante la sesión hasta que guardes en una ranura.
 - Pulsa **Select** para pausar o reanudar. Pulsa **X** para volver al selector.
 - Elige **Normal** o **Simple** en el menú **Option** del juego o en su pestaña de ajustes táctil.
   En **Simple**, pulsa **L** o **R** para hacer dash. En **Normal**,

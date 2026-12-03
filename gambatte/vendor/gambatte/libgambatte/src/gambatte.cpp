@@ -234,6 +234,10 @@ void *GB::zeropage_ptr() const {
  return p_->cpu.zeropage_ptr();
 }
 
+unsigned GB::xtremeStackPointer() const {
+ return p_->cpu.xtremeStackPointer();
+}
+
 void *GB::oamram_ptr() const {
  return p_->cpu.oamram_ptr();
 }

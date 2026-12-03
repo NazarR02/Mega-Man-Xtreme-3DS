@@ -198,11 +198,23 @@ bool xtremeSeedDelete(struct XtremeSeeds* list) {
 		list->status = "No se pudo borrar la partida.";
 		return false;
 	}
-	struct stat info;
-	if (stat(checkpoint, &info) ? errno != ENOENT :
-		(!sharesCheckpoints(list, path) && !removeFile(checkpoint))) {
-		list->status = "No se pudieron borrar los checkpoints.";
-		return false;
+	if (!sharesCheckpoints(list, path)) {
+		bool removed = removeFile(checkpoint);
+		for (unsigned slot = 1; slot <= 3; ++slot) {
+			const int n = snprintf(checkpoint, sizeof(checkpoint),
+				"%scheckpoints-%08" PRIX32 "-slot%u.bin", list->directory, crc, slot);
+			if (n <= 0 || (size_t) n + sizeof(".items") > sizeof(checkpoint)) {
+				removed = false;
+				continue;
+			}
+			if (!removeFile(checkpoint)) removed = false;
+			strcat(checkpoint, ".items");
+			if (!removeFile(checkpoint)) removed = false;
+		}
+		if (!removed) {
+			list->status = "No se pudieron borrar los checkpoints.";
+			return false;
+		}
 	}
 	strcpy(suffix, ".txt");
 	if (generatedName(file) && !removeFile(sidecar)) {

@@ -11,6 +11,8 @@
 #include "libretro.h"
 
 #define APP_PATH XTREME_PATH
+extern unsigned xtreme_gambatte_selector(unsigned* cursor);
+extern void xtreme_gambatte_pickups(uint8_t* events);
 #define PCM_SAMPLES 512
 #define PCM_BUFFERS 4
 #define HISTOGRAM_SIZE 101
@@ -255,6 +257,7 @@ static const char* run(const char* path, bool randomizer, bool automated) {
         free(data);
         return "ROM incompatible. Se requiere Mega Man Xtreme USA.";
     }
+    const uint32_t checkpointCrc = automated ? 0 : doCrc32(data, size);
     if (!randomizer) {
         xtremeApplyRefillPatch(XTREME_PATH XTREME_REFILL_PATCH_NAME, data, size, NULL);
     }
@@ -273,10 +276,14 @@ static const char* run(const char* path, bool randomizer, bool automated) {
     const size_t wramSize = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
     const struct InventoryGame inventory = { wram, wramSize, data, size, randomizer };
     struct Checkpoints history;
-    checkpointsLoad(&history, automated ? NULL : APP_PATH, automated ? 0 : doCrc32(data, size));
+    checkpointsLoad(&history, automated ? NULL : APP_PATH, checkpointCrc);
+    uint8_t pickupEvents[XTREME_STAGE_LOG_COUNT];
+    xtreme_gambatte_pickups(pickupEvents);
     char savePath[96];
     bool incompatibleSave = false;
     uint8_t* originalSave = automated ? NULL : loadBattery(path, savePath, sizeof(savePath), &incompatibleSave);
+    const uint8_t* sram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t sramSize = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
     uint64_t coreTicks = 0, frameTicks = 0;
     unsigned frame = 0, stageFrames = 0, over = 0, histogram[HISTOGRAM_SIZE] = {0};
     unsigned presented = 0, reanchors = 0;
@@ -347,7 +354,17 @@ static const char* run(const char* path, bool randomizer, bool automated) {
             ++reanchors;
         }
         if (now < deadline + framePeriod) presented += present();
+        checkpointsTrackSlot(&history, &inventory, sram, sramSize);
         checkpointsTrack(&history, &inventory);
+        if (randomizer) {
+            xtreme_gambatte_pickups(pickupEvents);
+            for (unsigned i = 0; i < XTREME_STAGE_LOG_COUNT; ++i) history.stageLog.obtained[i] |= pickupEvents[i];
+            xtremeLogFlush(&history.stageLog);
+        }
+        unsigned cursor = 0;
+        const unsigned sp = xtreme_gambatte_selector(&cursor);
+        history.selectedStage = sp && wramSize > 0x16FE
+            ? xtremeSelectedStage(wram, sp, cursor >> 8, cursor & 255) : XTREME_NO_STAGE_LOG;
         if (touchReady) touchMenuDraw(&inventory, &history, false);
         const uint64_t elapsed = waitUntil(deadline) - start;
         if (wram && wramSize > 0xFA1 && wram[0xFA1] == 0x0A) {
@@ -363,6 +380,7 @@ static const char* run(const char* path, bool randomizer, bool automated) {
     if (touchReady) touchMenuEnd();
     if (audioEnabled) ndspChnWaveBufClear(0);
     const bool checkpointsSaved = checkpointsSave(&history);
+    xtremeLogFlush(&history.stageLog);
     const bool saved = writeBattery(savePath, originalSave);
     free(originalSave);
     retro_unload_game();

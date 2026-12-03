@@ -11,13 +11,20 @@ enum { STAGE_ID = 0x135F, EXTRA_LIVES = 0x1365, STAGE_CHECKPOINT = 0x1366,
 
 void checkpointsLoad(struct Checkpoints* history, const char* directory, uint32_t romCrc) {
     memset(history, 0, sizeof(*history));
-    if (!directory) return;
-    const int length = snprintf(history->path, sizeof(history->path),
-        "%scheckpoints-%08" PRIX32 ".bin", directory, romCrc);
-    if (length <= 0 || (size_t) length >= sizeof(history->path)) {
-        history->path[0] = '\0';
-        return;
-    }
+    history->directory = directory;
+    history->romCrc = romCrc;
+    history->slot = history->slots.active = XTREME_NO_SLOT;
+    history->selectedStage = XTREME_NO_STAGE_LOG;
+}
+
+static bool slotPath(const struct Checkpoints* history, char* path, size_t size, unsigned slot) {
+    if (!history->directory) return false;
+    const int length = snprintf(path, size, "%scheckpoints-%08" PRIX32 "-slot%u.bin",
+        history->directory, history->romCrc, slot + 1);
+    return length > 0 && (size_t) length < size;
+}
+
+static void loadSlot(struct Checkpoints* history) {
     FILE* file = fopen(history->path, "rb");
     if (!file) return;
     // Share mGBA's format. Every byte indexes one spawn record across all stages.
@@ -32,6 +39,49 @@ void checkpointsLoad(struct Checkpoints* history, const char* directory, uint32_
         }
     }
     fclose(file);
+}
+
+void checkpointsTrackSlot(struct Checkpoints* history, const struct InventoryGame* game,
+                          const uint8_t* sram, size_t size) {
+    if (!game->ram || game->ramSize <= 0xFA1) return;
+    const uint8_t mode = game->ram[0xFA1];
+    const struct XtremeSlotUpdate update = xtremeSlotsUpdate(&history->slots, sram, size,
+        mode, game->ram[0xAE4]);
+    for (unsigned slot = 0; slot < XTREME_SAVE_SLOTS; ++slot) {
+        char path[sizeof(history->path) + sizeof(".items")];
+        if ((update.erased & (1u << slot)) && slotPath(history, path, sizeof(path), slot)) {
+            remove(path);
+            strcat(path, ".items");
+            remove(path);
+        }
+    }
+    if (history->slot == history->slots.active) {
+        if (mode != 0x0A) {
+            memset(history->visited, 0, sizeof(history->visited));
+            memset(history->stageLog.obtained, 0, sizeof(history->stageLog.obtained));
+        }
+        return;
+    }
+    checkpointsSave(history);
+    uint32_t unsaved[CHECKPOINT_STAGES];
+    memcpy(unsaved, history->visited, sizeof(unsaved));
+    memset(history->visited, 0, sizeof(history->visited));
+    memset(history->pending, 0, sizeof(history->pending));
+    history->jumping = false;
+    history->slot = history->slots.active;
+    history->path[0] = '\0';
+    if (history->slot < XTREME_SAVE_SLOTS &&
+        !slotPath(history, history->path, sizeof(history->path), history->slot)) history->path[0] = '\0';
+    if (game->randomizer) xtremeLogSlot(&history->stageLog, history->path, update.transfer);
+    if (!history->path[0]) return;
+    if (!update.transfer) loadSlot(history);
+    if (update.transfer) {
+        for (unsigned i = 0; i < CHECKPOINT_STAGES; ++i) {
+            history->pending[i] = unsaved[i] & ~history->visited[i];
+            history->visited[i] |= unsaved[i];
+        }
+        checkpointsSave(history);
+    }
 }
 
 struct CheckpointView checkpointsView(const struct Checkpoints* history, const struct InventoryGame* game) {

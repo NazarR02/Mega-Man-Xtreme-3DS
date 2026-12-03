@@ -16,6 +16,7 @@
 #include "xtreme_helmet.h"
 #include "xtreme_keys_button.h"
 #include "xtreme_checkpoints_button.h"
+#include "xtreme_stage_log_button.h"
 #include "xtreme_tanks.h"
 #include "xtreme_weapon_icons.h"
 #include "xtreme_weapons.h"
@@ -26,7 +27,7 @@
 
 enum Page { WEAPONS, ARMOR, CONFIG, ZERO, KEYS, CHECKPOINTS };
 enum Asset { BACKGROUND, BAR, WEAPON_PANEL, WEAPON_ICONS, ARMOR_PANEL, BOOTS, ARMS, BODY, HELMET, TANKS,
-    ZERO_ICONS, KEY_ICON, CHECKPOINT_ICON, HEADER, LOGO, RUNNING_X, CONFIG_NORMAL, CONFIG_SIMPLE, ASSET_COUNT };
+    ZERO_ICONS, KEY_ICON, CHECKPOINT_ICON, STAGE_LOG_ICON, HEADER, LOGO, RUNNING_X, CONFIG_NORMAL, CONFIG_SIMPLE, ASSET_COUNT };
 static C2D_SpriteSheet sheets[ASSET_COUNT];
 static C2D_TextBuf textBuffer;
 static C3D_RenderTarget* bottom;
@@ -35,6 +36,8 @@ static enum Page page;
 static bool dirty, randomizerMode, lastPaused, topAttached, previewVisible;
 static struct Inventory last;
 static struct CheckpointView lastCheckpoints;
+static unsigned lastSelectedStage;
+static bool stageLogOpen, wasSelectingStage;
 extern void xtreme_gambatte_set_weapon_graphics(const uint8_t* colors, const uint8_t* tiles,
     size_t size, const uint8_t* projectileColors);
 
@@ -55,7 +58,7 @@ bool touchMenuInit(void) {
         LOAD(ARMOR_PANEL, xtreme_armor) && LOAD(BOOTS, xtreme_boots) && LOAD(ARMS, xtreme_arms) &&
         LOAD(BODY, xtreme_body) && LOAD(HELMET, xtreme_helmet) && LOAD(TANKS, xtreme_tanks) &&
         LOAD(ZERO_ICONS, xtreme_zero_icons) && LOAD(KEY_ICON, xtreme_keys_button) &&
-        LOAD(CHECKPOINT_ICON, xtreme_checkpoints_button) &&
+        LOAD(CHECKPOINT_ICON, xtreme_checkpoints_button) && LOAD(STAGE_LOG_ICON, xtreme_stage_log_button) &&
         LOAD(HEADER, xtreme_launch_header) && LOAD(LOGO, xtreme_launch_logo) &&
         LOAD(RUNNING_X, xtreme_running_x) && LOAD(CONFIG_NORMAL, xtreme_config_normal) &&
         LOAD(CONFIG_SIMPLE, xtreme_config_simple))) {
@@ -77,6 +80,9 @@ void touchMenuBegin(bool randomizer) {
         GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
     randomizerMode = randomizer;
     page = WEAPONS;
+    lastSelectedStage = XTREME_NO_STAGE_LOG;
+    stageLogOpen = false;
+    wasSelectingStage = false;
     memset(&last, 0, sizeof(last));
     memset(&lastCheckpoints, 0, sizeof(lastCheckpoints));
     dirty = true;
@@ -247,7 +253,14 @@ void touchMenuCycleWeapon(const struct InventoryGame* game, int direction) {
 
 bool touchMenuInput(touchPosition position, const struct InventoryGame* game, struct Checkpoints* history) {
     if (!bottom) return false;
+    const bool stageLogAvailable = randomizerMode && history->selectedStage < XTREME_STAGE_LOG_COUNT;
     if (position.py >= 196) {
+        if (stageLogAvailable && position.px >= 248 && position.px < 296) {
+            stageLogOpen = !stageLogOpen;
+            if (!stageLogOpen) page = WEAPONS;
+            dirty = true;
+            return false;
+        }
         enum Page next = page;
         if (position.px < 54) next = WEAPONS;
         else if (position.px < 103) next = ARMOR;
@@ -255,9 +268,14 @@ bool touchMenuInput(touchPosition position, const struct InventoryGame* game, st
         else if (position.px >= 151 && position.px < 201 && inventoryRead(game->ram, game->ramSize).zero) next = ZERO;
         else if (position.px >= 201 && position.px < 248 && randomizerMode) next = KEYS;
         else if (position.px >= 248 && position.px < 296 && checkpointsView(history, game).count) next = CHECKPOINTS;
-        if (next != page) { page = next; dirty = true; }
+        if (next != page || (stageLogOpen && position.px < 248)) {
+            page = next;
+            stageLogOpen = false;
+            dirty = true;
+        }
         return false;
     }
+    if (stageLogAvailable) return false;
     if (page == CONFIG) {
         if (hit(position, 72, 42, 36, 36) || hit(position, 213, 42, 36, 36)) {
             inventoryToggleControls(game);
@@ -304,6 +322,15 @@ bool touchMenuInput(touchPosition position, const struct InventoryGame* game, st
 
 void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* history, bool paused) {
     if (!bottom) return;
+    const bool selectingStage = history->selectedStage != XTREME_NO_STAGE_LOG;
+    if (wasSelectingStage && !selectingStage) {
+        page = WEAPONS;
+        stageLogOpen = false;
+        dirty = true;
+    }
+    wasSelectingStage = selectingStage;
+    const unsigned visibleStage = randomizerMode && history->selectedStage < XTREME_STAGE_LOG_COUNT
+        ? history->selectedStage : XTREME_NO_STAGE_LOG;
     struct Inventory inv = inventoryReadGame(game);
     const struct CheckpointView checkpoints = checkpointsView(history, game);
     const bool checkpointsChanged = !!checkpoints.count != !!lastCheckpoints.count ||
@@ -314,14 +341,30 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
         inv.zeroEnergy != last.zeroEnergy || inv.keys != last.keys || inv.sigma != last.sigma ||
         inv.weapons != last.weapons || inv.canEscape != last.canEscape || inv.simple != last.simple ||
         memcmp(inv.tanks, last.tanks, sizeof(inv.tanks)) || memcmp(inv.ammo, last.ammo, sizeof(inv.ammo));
-    if (!dirty && !changed && !checkpointsChanged && paused == lastPaused) return;
+    if (!dirty && !changed && !checkpointsChanged && paused == lastPaused &&
+        lastSelectedStage == visibleStage) return;
     if (!C3D_FrameBegin(C3D_FRAME_NONBLOCK)) return;
     if (page == ZERO && !inv.zero) page = WEAPONS;
     C2D_TextBufClear(textBuffer);
     C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
     C2D_SceneBegin(bottom);
     image(BACKGROUND, 0, 0);
-    switch (page) {
+    lastSelectedStage = visibleStage;
+    const bool stageLogAvailable = visibleStage < XTREME_STAGE_LOG_COUNT;
+    if (stageLogAvailable && page == CHECKPOINTS) page = WEAPONS;
+    if (!stageLogAvailable) stageLogOpen = false;
+    if (stageLogOpen) {
+        const uint32_t ink = C2D_Color32(17, 32, 56, 255);
+        struct XtremeLogRow rows[4];
+        const unsigned count = xtremeLogRows(rows, lastSelectedStage, game->ram, game->rom,
+            game->romSize, history->stageLog.obtained[lastSelectedStage]);
+        image(HEADER, 0, 0);
+        label(xtremeStageNames[lastSelectedStage], 18, 22, 0.70f, ink);
+        for (unsigned i = 0; i < count; ++i) {
+            label(rows[i].location, 18, 50 + i * 32, 0.48f, ink);
+            label(rows[i].reward, 26, 64 + i * 32, 0.56f, ink);
+        }
+    } else switch (page) {
     case WEAPONS: drawWeapons(&inv); break;
     case ARMOR: drawArmor(inv.armor); break;
     case CONFIG:
@@ -337,9 +380,10 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
     // Keep the original bar artwork and cover only actions still unavailable.
     if (!inv.zero) crop(BAR, 246, 0, 48, 44, 152, 196);
     if (randomizerMode) image(KEY_ICON, 208, 206);
-    if (checkpoints.count || page == CHECKPOINTS) image(CHECKPOINT_ICON, 256, 206);
+    if (stageLogAvailable) image(STAGE_LOG_ICON, 256, 206);
+    else if (checkpoints.count || page == CHECKPOINTS) image(CHECKPOINT_ICON, 256, 206);
     static const unsigned tab[] = { 16, 64, 112, 161, 208, 256 };
-    border(tab[page] - 2, 204, 34, 31);
+    border(tab[stageLogOpen ? CHECKPOINTS : page] - 2, 204, 34, 31);
     if (paused) label("PAUSA", 287, 209, 0.34f, C2D_Color32(255, 255, 255, 255));
     C3D_FrameEnd(0);
     last = inv;

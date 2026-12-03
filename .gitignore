@@ -4,6 +4,8 @@
 /intermedios/
 /gambatte/build/
 /gambatte/dist/
+/gambatte/build-*/
+/gambatte/dist-*/
 **/__pycache__/
 *.gb
 *.gbc
@@ -24,5 +26,6 @@
 *.part
 dspfirm.cdc
 checkpoints-*.bin
+checkpoints-*.bin.items
 randomizer-last.txt
 randomizer-last-played.txt

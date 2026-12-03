@@ -56,6 +56,21 @@ static gambatte::GB gb;
 
 static bool libretro_supports_option_categories = false;
 static bool libretro_supports_bitmasks          = false;
+
+#ifdef _3DS
+namespace gambatte { unsigned char xtremePickupEvents[8]; }
+
+extern "C" unsigned xtreme_gambatte_selector(unsigned* cursor) {
+   const unsigned char* hram = static_cast<const unsigned char*>(gb.zeropage_ptr());
+   *cursor = hram[0x31] | (hram[0x32] << 8);
+   return gb.xtremeStackPointer();
+}
+
+extern "C" void xtreme_gambatte_pickups(unsigned char* events) {
+   memcpy(events, gambatte::xtremePickupEvents, sizeof(gambatte::xtremePickupEvents));
+   memset(gambatte::xtremePickupEvents, 0, sizeof(gambatte::xtremePickupEvents));
+}
+#endif
 static bool libretro_supports_set_variable      = false;
 static unsigned libretro_msg_interface_version  = 0;
 static bool libretro_supports_ff_override       = false;

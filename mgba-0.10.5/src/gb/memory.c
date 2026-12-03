@@ -332,6 +332,10 @@ uint8_t GBLoad8(struct SM83Core* cpu, uint16_t address) {
 	}
 }
 
+#ifdef __3DS__
+uint8_t xtremeGbPickupEvents[8];
+#endif
+
 void GBStore8(struct SM83Core* cpu, uint16_t address, int8_t value) {
 	struct GB* gb = (struct GB*) cpu->master;
 	struct GBMemory* memory = &gb->memory;
@@ -389,6 +393,17 @@ void GBStore8(struct SM83Core* cpu, uint16_t address, int8_t value) {
 		if (memory->mbcWriteHigh) {
 			memory->mbcWrite(gb, address, value);
 		}
+#ifdef __3DS__
+		if (address == 0xD3F1 && memory->wramCurrentBank == 1) {
+			const unsigned stage = memory->wramBank[0x35F];
+			if (stage < 8) {
+				if (memory->currentBank == 0x1E && (value == 0x1A || value == 0x1B))
+					xtremeGbPickupEvents[stage] |= 1u << (value - 0x1A);
+				else if (memory->currentBank == 0x37 && value == 0x1C) xtremeGbPickupEvents[stage] |= 4;
+				else if (memory->currentBank == 0x1C && value == 0x1E) xtremeGbPickupEvents[stage] |= 8;
+			}
+		}
+#endif
 		memory->wramBank[address & (GB_SIZE_WORKING_RAM_BANK0 - 1)] = value;
 		return;
 	default:

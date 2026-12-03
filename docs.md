@@ -94,7 +94,7 @@ Usa las flechas para elegir entre la paleta del X-Buster y las de las otras ocho
 
 El hilo principal gestiona el acceso a la SD. QuickJS usa el búfer de entrada durante la generación y la aplicación lo libera cuando el hilo termina. Los módulos de 3DS calculan el CRC32 y la suma global de la ROM mediante código C.
 
-Cada ROM usa un archivo `.sav` con el mismo nombre. Si confirmas **Borrar** en la lista, la aplicación elimina la ROM, el código de semilla y su partida. El historial de checkpoints desaparece cuando borras la última copia de esa ROM.
+Cada ROM usa un archivo `.sav` con el mismo nombre. Si confirmas **Borrar** en la lista, la aplicación elimina la ROM, el código de semilla y su partida. Los archivos de checkpoints y objetos desaparecen al borrar la última copia de esa ROM.
 
 ## Checkpoints visitados
 
@@ -102,7 +102,15 @@ Durante una fase, toca el botón de checkpoints en la barra inferior. El punto a
 
 El menú lee la fase de `$D35F` y el checkpoint de `$D366`. El número de puntos procede de las tablas de reaparición en `1F:7498`. Al tocar un punto blanco, escribe el destino en `$D366`, suma una vida a `$D365` y marca la muerte con `$D3AC = $02`. El juego aplica su transición, descuenta esa vida y reaparece en el punto elegido.
 
-Al llegar por primera vez a un punto, el emulador añade un byte al archivo `/3ds/xtreme-emulator/checkpoints-XXXXXXXX.bin`. El nombre usa el CRC32 de la ROM, así que Vanilla y las ROM de distintas semillas recuperan sus propios puntos. Una partida nueva con la misma ROM comparte el historial. El archivo contiene solo los puntos visitados.
+Al llegar a un punto nuevo, el emulador añade un byte a `/3ds/xtreme-emulator/checkpoints-XXXXXXXX-slotN.bin`. El nombre identifica la ROM por su CRC32 y las ranuras visibles por un número del 1 al 3. La ranura temporal interna del juego queda fuera de esa numeración. Antes del primer guardado, los puntos se acumulan en memoria y pasan a la ranura elegida al guardar. Los historiales anteriores sin ranura se conservan en la SD porque el formato antiguo no permite asignarlos a una partida concreta.
+
+`xtreme-slots.h` sigue el modo del juego en `$CFA1`, la ranura confirmada en `$CAE4` y los registros de SRAM del banco 32. Los registros de usuario ocupan tres bloques de 64 bytes y tienen un duplicado a partir de `$A100`. Se espera a que las dos copias coincidan antes de aplicar un cambio de guardado.
+
+## Registro de objetos por fase
+
+En Randomizer, resalta una fase en el selector del juego y toca el icono de lista en el espacio de checkpoints de la barra inferior. Toca el mismo icono para cerrar la lista y volver a **Armas**. Al elegir una fase en cualquiera de los dos modos, se abre **Armas** y el espacio vuelve a mostrar los checkpoints cuando están disponibles. La lista sigue la fase resaltada y muestra **?** por cada ubicación pendiente. Una ubicación puede mostrar varias recompensas si el generador las agrupó.
+
+`xtreme-stage-log.h` reconoce los bucles de selección de fases del banco 11 y convierte la posición del cursor en el identificador de fase. El registro lee las recompensas de la semilla en el banco 3F y registra los eventos de recompensa de los bancos 1C, 1E y 37. El equipo inicial no desbloquea entradas del registro. Las cápsulas y jefes obtenidos con una versión anterior aparecen como **?** si el emulador todavía no tiene un evento registrado para ellos.
 
 ## Capturas, partidas y parche de recarga
 
