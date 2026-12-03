@@ -107,7 +107,8 @@ Al llegar por primera vez a un punto, el emulador añade un byte al archivo `/3d
 ## Capturas, partidas y parche de recarga
 
 - En mGBA, pulsa **Y** para guardar una captura PPM. Usa el guardado normal del juego para conservar tu partida en un archivo `.sav`. Los estados rápidos están desactivados.
-- Descarga `Recarga-al-morir.bps` desde la [release estable](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest) y aplícalo a una copia de la ROM compatible. Al perder una vida en Vanilla, el parche recarga las ocho armas y los Sub-Tanks adquiridos. La energía de Zero y el descuento de vida siguen las reglas del juego.
+- Si quieres activar la recarga en Vanilla, guarda [`Recarga-al-morir.bps`](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/Recarga-al-morir.bps) junto a `vanilla.gbc`. Ambas ediciones lo aplican al iniciar Vanilla. La recarga afecta a las ocho armas y a los Sub-Tanks adquiridos. La energía de Zero y el descuento de vida siguen las reglas del juego.
+- `xtreme-refill-patch.c` valida las sumas CRC32 del BPS, de la ROM base y del resultado antes de escribir los cambios en el búfer del emulador. Si el BPS falta, está dañado o corresponde a otra ROM, Vanilla carga el cartucho tal cual. También acepta una ROM ya parcheada. La ROM en la SD sigue disponible para generar semillas y la partida conserva el nombre `vanilla.sav`.
 - Los CIA tienen identificadores separados. mGBA usa `000400000E58D100` y Gambatte usa `000400000E58D200`. Puedes instalar ambas ediciones en el menú HOME.
 
 <a id="recursos-para-revisar-antes-de-publicar"></a>
@@ -120,7 +121,7 @@ Al llegar por primera vez a un punto, el emulador añade un byte al archivo `/3d
 | `x-corriendo.png` | Fotogramas de la animación que aparece durante la generación de una semilla. |
 | `logo-sigma.png` | Emblema de Sigma en el panel de llaves del Randomizer de mGBA. |
 | Banner e icono del menú HOME | Muestran el logo de Mega Man Xtreme DS. El banner es silencioso. |
-| Parches BPS | El generador aplica un BPS a la ROM de entrada. `Recarga-al-morir.bps` se descarga por separado para Vanilla. |
+| Parches BPS | El generador aplica su propio BPS a la ROM de entrada. Guarda `Recarga-al-morir.bps` junto a la ROM si quieres aplicar automáticamente la recarga en Vanilla. |
 
 ## Música del selector
 

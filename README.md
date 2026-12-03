@@ -8,13 +8,13 @@ de Zero. En Randomizer también puedes consultar las llaves obtenidas.
 
 Escanea el QR de la edición que quieras instalar o abre el enlace de descarga.
 
-| mGBA · versión estable | Gambatte · Old 3DS y Old 2DS |
+| mGBA · New 3DS | Gambatte · Old 3DS y Old 2DS |
 | :---: | :---: |
 | ![QR de descarga del CIA de mGBA](empaquetado/qr-mgba-cia.png) | ![QR de descarga del CIA de Gambatte](empaquetado/qr-gambatte-cia.png) |
-| [Descargar CIA de mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/MegaManXtremeDS.cia) | [Descargar CIA de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/gambatte-v0.1.1/MegaManXtremeDS-Old2DS-Gambatte.cia) |
+| [Descargar CIA de mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/v0.1.2/MegaManXtremeDS.cia) | [Descargar CIA de Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/download/gambatte-v0.1.1/MegaManXtremeDS-Old2DS-Gambatte.cia) |
 
 Puedes instalar ambos CIA en la misma consola. Para abrir el juego desde
-Homebrew Launcher, descarga el `.3dsx` de [mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest)
+Homebrew Launcher, descarga el `.3dsx` de [mGBA](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/v0.1.2)
 o de [Gambatte](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/tag/gambatte-v0.1.1)
 y cópialo a una carpeta dentro de `/3ds/` en la SD.
 
@@ -24,11 +24,11 @@ y cópialo a una carpeta dentro de `/3ds/` en la SD.
    desde Homebrew Launcher.
 2. Coloca tu ROM limpia de Mega Man Xtreme (USA, Europe) para Game Boy Color
    con CRC32 `3A4D94D5` en `/3ds/xtreme-emulator/vanilla.gbc`.
-3. Descarga el [parche obligatorio `Recarga-al-morir.bps`](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/Recarga-al-morir.bps).
-   Aplícalo a una copia de la ROM para recargar las armas y los Sub-Tanks al
-   perder una vida en Vanilla. Para jugar Vanilla, coloca la copia parcheada
-   en `/3ds/xtreme-emulator/vanilla.gbc`. Usa la ROM limpia en esa misma ruta
-   cuando vayas a generar semillas.
+3. **Opcional.** Descarga [`Recarga-al-morir.bps`](https://github.com/NazarR02/Mega-Man-Xtreme-3DS/releases/latest/download/Recarga-al-morir.bps)
+   y cópialo junto a `vanilla.gbc` en `/3ds/xtreme-emulator/`. Al elegir
+   **Jugar Vanilla**, ambas ediciones aplican el parche en memoria para
+   recargar armas y Sub-Tanks al perder una vida. Con la ROM limpia puedes
+   jugar Vanilla con las reglas originales o generar semillas.
 4. Para el audio, usa el componente DSP que suministra Homebrew Launcher
    o el archivo `/3ds/dspfirm.cdc` de tu consola.
 

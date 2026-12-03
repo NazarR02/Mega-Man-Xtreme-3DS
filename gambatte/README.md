@@ -8,6 +8,8 @@ Coloca el archivo `MegaManXtremeDS-Old2DS-Gambatte.3dsx` en una carpeta de `/3ds
 
 Para generar semillas, coloca tu ROM limpia de Mega Man Xtreme (USA, Europe) con CRC32 `3A4D94D5` en `/3ds/xtreme-emulator/vanilla.gbc`. Las dos ediciones comparten esa carpeta y su historial de checkpoints por ROM. En **Randomizer → Jugar** puedes abrir una semilla, ver cuál jugaste por última vez y borrar su ROM, su código y su partida. Al borrar la última copia de una ROM se elimina también su historial de checkpoints.
 
+La recarga al morir es opcional. Para activarla en Vanilla, guarda `Recarga-al-morir.bps` en esa misma carpeta. Gambatte lo aplica al cargar el juego y conserva la ROM limpia en la SD.
+
 ## Compilación
 
 Desde la raíz del repositorio, en el entorno de devkitPro, instala el grupo `3ds-dev` y ten disponibles Node.js, Git, GNU Make, Bannertool y makerom. El script usa devkitARM, libctru, Citro2D, Citro3D, tex3ds, raw2c y 3dsxtool.

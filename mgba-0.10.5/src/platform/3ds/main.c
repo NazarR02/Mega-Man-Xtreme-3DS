@@ -40,6 +40,7 @@
 #include "xtreme_config_simple.h"
 #include "xtreme-controls.h"
 #include "xtreme-palette-preview.h"
+#include "xtreme-refill-patch.h"
 #include "xtreme_bar.h"
 #include "xtreme_keys_button.h"
 #include "xtreme_checkpoints_button.h"
@@ -889,6 +890,11 @@ static void _resetCamera(struct m3DSImageSource* imageSource) {
 }
 
 static void _setup(struct mGUIRunner* runner) {
+	if (xtremeMode == 0 && runner->core->platform(runner->core) == mPLATFORM_GB) {
+		struct GB* gb = runner->core->board;
+		xtremeApplyRefillPatch(XTREME_SEED_DIRECTORY XTREME_REFILL_PATCH_NAME,
+			gb->memory.rom, gb->memory.romSize, &gb->romCrc32);
+	}
 	if (core2) {
 		mCoreConfigSetDefaultIntValue(&runner->config, "threadedVideo", 1);
 		mCoreLoadForeignConfig(runner->core, &runner->config);

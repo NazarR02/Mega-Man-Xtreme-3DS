@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <mgba-util/crc32.h>
+#include "xtreme-refill-patch.h"
 #include "libretro.h"
 
 #define APP_PATH XTREME_PATH
@@ -253,6 +254,9 @@ static const char* run(const char* path, bool randomizer, bool automated) {
     if (!xtreme) {
         free(data);
         return "ROM incompatible. Se requiere Mega Man Xtreme USA.";
+    }
+    if (!randomizer) {
+        xtremeApplyRefillPatch(XTREME_PATH XTREME_REFILL_PATCH_NAME, data, size, NULL);
     }
     const struct retro_game_info game = { path, data, size, NULL };
     retro_init();

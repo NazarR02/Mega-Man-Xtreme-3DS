@@ -76,7 +76,7 @@ build_texture running_x "x-corriendo.png"
 
 node "$mgba/src/platform/3ds/embed-randomizer.mjs" "$repo/randomizer" "$build/xtreme-randomizer-data.h"
 for file in "$here"/{main,inventory,checkpoints,touch-menu,launcher}.c \
-    "$mgba"/src/platform/3ds/{xtreme-randomizer,xtreme-seeds}.c "$mgba/src/util/crc32.c"; do
+    "$mgba"/src/platform/3ds/{xtreme-randomizer,xtreme-seeds,xtreme-refill-patch}.c "$mgba/src/util/crc32.c"; do
     unit="${file##*/}"
     object="$build/${unit%.c}.o"
     arm-none-eabi-gcc "${flags[@]}" "${includes[@]}" -D__3DS__ -c "$file" -o "$object"
