@@ -102,6 +102,7 @@ struct Inventory inventoryRead(const uint8_t* ram, size_t size) {
     view.weapon = WRAM(WEAPON);
     view.weapons = 1;
     view.armor = WRAM(ARMOR);
+    view.shotokan = (WRAM(0xD3C7) & 1) != 0;
     view.zero = WRAM(ZERO) & 0x0F;
     view.zeroEnergy = WRAM(ZERO_ENERGY);
     view.keys = WRAM(KEYS);

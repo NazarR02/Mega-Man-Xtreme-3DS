@@ -36,6 +36,7 @@
 #include "xtreme_running_x.h"
 #include "xtreme_weapons.h"
 #include "xtreme_armor.h"
+#include "xtreme_shotokan.h"
 #include "xtreme_zero_icons.h"
 #include "xtreme_config_normal.h"
 #include "xtreme_config_simple.h"
@@ -126,7 +127,7 @@ static struct XtremeLogRow stageLogRows[4];
 static unsigned selectedStage = XTREME_NO_STAGE_LOG, stageLogCount;
 static bool stageLogOpen;
 enum MenuTexture {
-	MENU_BACKGROUND, MENU_LAUNCH_HEADER, MENU_LAUNCH_LOGO, MENU_RUNNING_X, MENU_WEAPONS, MENU_ARMOR, MENU_NORMAL, MENU_SIMPLE,
+	MENU_BACKGROUND, MENU_LAUNCH_HEADER, MENU_LAUNCH_LOGO, MENU_RUNNING_X, MENU_WEAPONS, MENU_ARMOR, MENU_SHOTOKAN, MENU_NORMAL, MENU_SIMPLE,
 	MENU_BAR, MENU_KEYS_BUTTON, MENU_CHECKPOINTS_BUTTON, MENU_STAGE_LOG_BUTTON, MENU_SIGMA_LOGO, MENU_ZERO_ICONS, MENU_WEAPON_ICONS, MENU_TANKS,
 	MENU_HELMET, MENU_BODY, MENU_ARMS, MENU_BOOTS,
 	MENU_TEXTURE_COUNT
@@ -145,6 +146,7 @@ static uint32_t checkpointRomCrc;
 static unsigned checkpointStage, checkpointCount, currentCheckpoint;
 static struct {
 	unsigned armor, weapon, zeroSkills, zeroEnergy, bossKeys, sigmaKeys;
+	bool shotokan;
 	unsigned tank[4], ammo[9];
 	uint16_t bossKeyColors[8];
 	bool unlocked[9], simple, inStage, canEscape;
@@ -533,6 +535,7 @@ static void _readInventory(struct mCore* core) {
 	}
 	if (!inventoryDigitsReady) _loadInventoryDigits(core);
 	inventory.armor = _gameRead(core, ARMOR_FLAGS);
+	inventory.shotokan = xtremeMode == 1 && (_gameRead(core, 0xD3C7) & 1);
 	inventory.weapon = _gameRead(core, EQUIPPED_WEAPON);
 	inventory.zeroSkills = _gameRead(core, ZERO_FLAGS) & 0x0F;
 	inventory.zeroEnergy = _gameRead(core, ZERO_ENERGY);
@@ -893,7 +896,10 @@ static void _inventoryPanel(struct GUIFont* font) {
 		}
 	} else switch (inventoryPage) {
 	case PAGE_WEAPONS: _drawWeapons(); break;
-	case PAGE_ARMOR: _drawArmor(); break;
+	case PAGE_ARMOR:
+		_drawArmor();
+		if (xtremeMode == 1) _drawMenuRegion(MENU_SHOTOKAN, inventory.shotokan ? 32 : 0, 0, 32, 32, 272, 151);
+		break;
 	case PAGE_CONFIG:
 		_drawConfigPage();
 		break;
@@ -2177,6 +2183,7 @@ int main() {
 		{ xtreme_running_x, xtreme_running_x_size },
 		{ xtreme_weapons, xtreme_weapons_size },
 		{ xtreme_armor, xtreme_armor_size },
+		{ xtreme_shotokan, xtreme_shotokan_size },
 		{ xtreme_config_normal, xtreme_config_normal_size },
 		{ xtreme_config_simple, xtreme_config_simple_size },
 		{ xtreme_bar, xtreme_bar_size },

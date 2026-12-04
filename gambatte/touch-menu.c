@@ -7,6 +7,7 @@
 #include <string.h>
 #include "xtreme_arms.h"
 #include "xtreme_armor.h"
+#include "xtreme_shotokan.h"
 #include "xtreme_background.h"
 #include "xtreme_bar.h"
 #include "xtreme_body.h"
@@ -26,7 +27,7 @@
 #include "xtreme_running_x.h"
 
 enum Page { WEAPONS, ARMOR, CONFIG, ZERO, KEYS, CHECKPOINTS };
-enum Asset { BACKGROUND, BAR, WEAPON_PANEL, WEAPON_ICONS, ARMOR_PANEL, BOOTS, ARMS, BODY, HELMET, TANKS,
+enum Asset { BACKGROUND, BAR, WEAPON_PANEL, WEAPON_ICONS, ARMOR_PANEL, SHOTOKAN, BOOTS, ARMS, BODY, HELMET, TANKS,
     ZERO_ICONS, KEY_ICON, CHECKPOINT_ICON, STAGE_LOG_ICON, HEADER, LOGO, RUNNING_X, CONFIG_NORMAL, CONFIG_SIMPLE, ASSET_COUNT };
 static C2D_SpriteSheet sheets[ASSET_COUNT];
 static C2D_TextBuf textBuffer;
@@ -55,7 +56,8 @@ bool touchMenuInit(void) {
 #define LOAD(id, asset) loadSheet(id, asset, asset##_size)
     if (!bottom || !topLogo || !textBuffer || !(LOAD(BACKGROUND, xtreme_background) && LOAD(BAR, xtreme_bar) &&
         LOAD(WEAPON_PANEL, xtreme_weapons) && LOAD(WEAPON_ICONS, xtreme_weapon_icons) &&
-        LOAD(ARMOR_PANEL, xtreme_armor) && LOAD(BOOTS, xtreme_boots) && LOAD(ARMS, xtreme_arms) &&
+        LOAD(ARMOR_PANEL, xtreme_armor) && LOAD(SHOTOKAN, xtreme_shotokan) &&
+        LOAD(BOOTS, xtreme_boots) && LOAD(ARMS, xtreme_arms) &&
         LOAD(BODY, xtreme_body) && LOAD(HELMET, xtreme_helmet) && LOAD(TANKS, xtreme_tanks) &&
         LOAD(ZERO_ICONS, xtreme_zero_icons) && LOAD(KEY_ICON, xtreme_keys_button) &&
         LOAD(CHECKPOINT_ICON, xtreme_checkpoints_button) && LOAD(STAGE_LOG_ICON, xtreme_stage_log_button) &&
@@ -178,12 +180,13 @@ static void drawWeapons(const struct Inventory* inv) {
     }
 }
 
-static void drawArmor(unsigned armor) {
+static void drawArmor(unsigned armor, bool shotokan) {
     image(ARMOR_PANEL, 0, 0);
     if (armor & 8) image(BOOTS, 33, 113);
     if (armor & 2) image(ARMS, 28, 78);
     if (armor & 4) image(BODY, 43, 55);
     if (armor & 1) image(HELMET, 68, 25);
+    if (randomizerMode) crop(SHOTOKAN, shotokan ? 32 : 0, 0, 32, 32, 272, 151);
 }
 
 static void drawZero(const struct Inventory* inv) {
@@ -338,6 +341,7 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
         checkpoints.current != lastCheckpoints.current || checkpoints.visited != lastCheckpoints.visited ||
         checkpoints.canJump != lastCheckpoints.canJump));
     const bool changed = inv.weapon != last.weapon || inv.armor != last.armor || inv.zero != last.zero ||
+        (page == ARMOR && randomizerMode && inv.shotokan != last.shotokan) ||
         inv.zeroEnergy != last.zeroEnergy || inv.keys != last.keys || inv.sigma != last.sigma ||
         inv.weapons != last.weapons || inv.canEscape != last.canEscape || inv.simple != last.simple ||
         memcmp(inv.tanks, last.tanks, sizeof(inv.tanks)) || memcmp(inv.ammo, last.ammo, sizeof(inv.ammo));
@@ -366,7 +370,7 @@ void touchMenuDraw(const struct InventoryGame* game, const struct Checkpoints* h
         }
     } else switch (page) {
     case WEAPONS: drawWeapons(&inv); break;
-    case ARMOR: drawArmor(inv.armor); break;
+    case ARMOR: drawArmor(inv.armor, inv.shotokan); break;
     case CONFIG:
         rect(0, 0, 320, 196, C2D_Color32(0, 104, 181, 255));
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheets[inv.simple ? CONFIG_SIMPLE : CONFIG_NORMAL], 0),

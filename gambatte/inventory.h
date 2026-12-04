@@ -9,7 +9,7 @@ struct Inventory {
     uint8_t weapon, armor, zero, zeroEnergy, keys, sigma;
     uint8_t tanks[4], ammo[9];
     uint16_t weapons;
-    bool playable, canEscape, simple;
+    bool playable, canEscape, simple, shotokan;
 };
 struct InventoryGame {
     uint8_t* ram;
